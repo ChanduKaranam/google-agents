@@ -8,10 +8,24 @@ BUCKET = "ge-standard-trail-exammitra"
 def main():
     client = storage.Client(project=config.PROJECT_ID)
     bucket = client.bucket(BUCKET)
+
+    # Fingerprint short-circuit: this job runs on a 5-minute schedule, so when
+    # nothing in raw/ changed (same blob generations) it exits immediately —
+    # scheduled runs cost ~nothing; a real upload loads within ≤5 minutes.
+    blobs = list(bucket.list_blobs(prefix="raw/"))
+    fingerprint = {b.name: str(b.generation) for b in blobs if pathlib.Path(b.name).name}
+    from google.cloud import firestore
+    db = firestore.Client(project=config.PROJECT_ID, database=config.DATABASE_ID)
+    fp_ref = db.collection("meta").document("ingest_fingerprint")
+    prev = (fp_ref.get().to_dict() or {}).get("raw", {})
+    if fingerprint == prev and "--force" not in sys.argv:
+        print("no change in raw/ — skipping load")
+        return
+
     config.RAW.mkdir(parents=True, exist_ok=True)
     config.CLEAN.mkdir(parents=True, exist_ok=True)
     pulled = []
-    for blob in bucket.list_blobs(prefix="raw/"):
+    for blob in blobs:
         name = pathlib.Path(blob.name).name
         if not name:
             continue
@@ -31,6 +45,8 @@ def main():
     report = {"status": status, "pulled": pulled, "at": stamp}
     bucket.blob(f"reports/load-{stamp}.json").upload_from_string(json.dumps(report, indent=1))
     print("report uploaded:", f"reports/load-{stamp}.json")
+    if rc == 0:
+        fp_ref.set({"raw": fingerprint, "at": stamp})
     sys.exit(rc)
 
 if __name__ == "__main__":

@@ -9,9 +9,10 @@
 2. **Upload to the bucket** → Console → Cloud Storage →
    `ge-standard-trail-exammitra` → `raw/` → Upload (overwrite the old file).
    Or: `gcloud storage cp "<file>" gs://ge-standard-trail-exammitra/raw/`
-3. The reload job runs automatically (Eventarc trigger). If it hasn't been armed
-   yet, run it manually:
-   `gcloud run jobs execute exammitra-ingest --project ge-standard-trail --region asia-south1`
+3. The reload runs automatically: a Cloud Scheduler poller runs every 5 minutes and
+   loads ONLY when something in raw/ actually changed (a no-change run exits in
+   seconds and costs ~nothing). To force an immediate reload:
+   `gcloud run jobs execute exammitra-ingest --project ge-standard-trail --region asia-south1 --args=--force`
 4. **Check the result** in `reports/` in the same bucket — the newest
    `load-<timestamp>.json` shows status + what was loaded; any rejected rows are
    listed with reasons (nothing is dropped silently). You can also eyeball the

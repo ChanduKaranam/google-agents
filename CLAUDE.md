@@ -85,6 +85,24 @@ rapidfuzz+aliases, find_nearest hybrid search, 14 tools) · `templates/` future-
 Excel templates · `infra/` re-runnable deploy scripts · `docs/` GE_CONNECT_STEPS,
 MCP_SERVER_DESCRIPTION, AGENT_TOOL_MAP, HOW_TO_UPDATE_DATA, QA_REPORT.
 
+## Deployment state (2026-12-02)
+- MCP server LIVE (private): `https://exammitra-mcp-gkbrnu6o5a-el.a.run.app/mcp`
+  (Cloud Run `exammitra-mcp`, asia-south1, SA exammitra-mcp = datastore.viewer +
+  aiplatform.user; run.invoker granted to the GE service agent). Wire-verified:
+  initialize + tools/list (14 tools, all readOnlyHint) + golden calls.
+  NOTE: the MCP SDK's DNS-rebinding Host check must stay DISABLED
+  (TransportSecuritySettings in server.py) — Cloud Run hosts 421 otherwise; IAM is
+  the access control. /healthz GETs return a Google-frontend 404 on this private
+  service — harmless; GE only POSTs /mcp.
+- Ingest: Cloud Run Job `exammitra-ingest` + Cloud Scheduler `exammitra-reload-poll`
+  (*/5 min, Asia/Kolkata) — the job fingerprints raw/ blob generations in
+  meta/ingest_fingerprint and SKIPS when unchanged, so polling is ~free; a changed
+  upload loads within ≤5 min. (Eventarc→job destinations are unsupported in this
+  project's API — don't retry that path.) Force: execute the job with --args=--force.
+- Bucket: gs://ge-standard-trail-exammitra (raw/ + reports/). Source files uploaded.
+- QA (independent): 0 CRITICAL / 0 MAJOR; 15/15 semantic relevance; both MINORs fixed
+  (bad-date found:false; repo committed 37b3092). docs/QA_REPORT.md.
+
 ## Exit checks
 P2: 114 sections / 12 morning groups / 178 rooms / ~74 papers / ~503 faculty + 5 chunks.
 P3: emulator tests green (3CSE05→A313/A319/A325; 1AIML 29 rooms B615–B1016 floors 6–10;
