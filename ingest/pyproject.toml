@@ -1,0 +1,22 @@
+[project]
+name = "exammitra-ingest"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Tilak", email = "tilak@tilicho.in" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "google-cloud-aiplatform>=2.10.0",
+    "google-cloud-firestore>=2.34.1",
+    "google-cloud-storage>=3.17.2",
+    "openpyxl>=3.1.5",
+]
+
+[project.scripts]
+exammitra-ingest = "exammitra_ingest:main"
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
