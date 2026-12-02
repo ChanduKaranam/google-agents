@@ -1,0 +1,13 @@
+# Same list as .gcloudignore, for local docker builds.
+.gitignore
+.venv/
+__pycache__/
+.pytest_cache/
+tests/
+logs/
+data/*.csv
+data/*.tmp
+*.md
+requirements-dev.txt
+pytest.ini
+.env

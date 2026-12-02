@@ -1,0 +1,2 @@
+google-adk==2.6.0
+google-cloud-aiplatform[agent_engines]>=1.162.0

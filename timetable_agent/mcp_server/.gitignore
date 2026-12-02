@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+data/*.db
+data/*.csv
+logs/
+.env
+data/access_key.txt
