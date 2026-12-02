@@ -1,0 +1,4 @@
+mcp==2.3.0
+# Used to build the database from Excel and to run the tests.
+openpyxl==3.1.5
+pytest==9.2.0

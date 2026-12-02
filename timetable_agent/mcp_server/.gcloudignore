@@ -1,0 +1,13 @@
+# What is NOT uploaded to Cloud Run. data/timetable.db IS uploaded.
+.gcloudignore
+.gitignore
+.venv/
+__pycache__/
+.pytest_cache/
+tests/
+logs/
+data/*.csv
+data/*.tmp
+*.md
+pytest.ini
+.env
