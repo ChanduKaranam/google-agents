@@ -14,6 +14,14 @@ def test_exposes_a_root_agent_for_adk_deploy():
     assert certification_module.root_agent.name == "certification_agent"
 
 
+def test_uses_gemini_3_5_flash_on_the_global_endpoint():
+    # gemini-3.5-flash is served only from `global`, not the us-central1 runtime region
+    # (measured 2026-12-02 in both ge-standard-trail and gemini-enterprise-snpsu).
+    model = certification_module.root_agent.model
+    assert model.model == "gemini-3.5-flash"
+    assert model.api_client._api_client.location == "global"
+
+
 def test_placeholder_has_no_tools_yet():
     # A placeholder must not claim capabilities it does not have.
     assert not certification_module.root_agent.tools
