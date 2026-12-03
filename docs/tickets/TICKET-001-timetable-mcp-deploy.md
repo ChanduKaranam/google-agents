@@ -359,20 +359,20 @@ All tests live in `timetable_agent/mcp_server/tests/`. They use an in-memory `Fa
 - `batch()` returns an object with `set`, `update` and `commit`. Writes apply only on `commit`.
 - It records every applied write in `self.log` as `(path, data)`, in order.
 
-- [ ] Write `tests/fake_firestore.py` as above. It is test support, not production code.
-- [ ] Write `test_firestore_round_trip_keeps_every_table`. Build `tables` with `tables_from_workbook` (skip unless `SOET_XLSX` is set), call `write_version(fake, "v1", tables)`, and assert that `read_tables(fake, "v1") == tables`, with lists compared as sorted.
-- [ ] Write `test_publish_switches_exactly_one_version_last`:
+- [x] Write `tests/fake_firestore.py` as above. It is test support, not production code.
+- [x] Write `test_firestore_round_trip_keeps_every_table`. Build `tables` with `tables_from_workbook` (skip unless `SOET_XLSX` is set), call `write_version(fake, "v1", tables)`, and assert that `read_tables(fake, "v1") == tables`, with lists compared as sorted.
+- [x] Write `test_publish_switches_exactly_one_version_last`:
   - Run `write_version` for v1, then `publish(v1)`, then `write_version` for v2.
   - Assert `published_id == "v1"` while v2 is a draft.
   - Run `publish(v2)`.
   - Assert `published_id == "v2"`, v1's status is `archived`, and the last two `log` entries are the two status updates from a single batch.
-- [ ] Run pytest and verify RED (ModuleNotFoundError: `saptagiri_mcp.firestore_store`).
-- [ ] Implement `firestore_store.py` against `google.cloud.firestore_v1.base_query.FieldFilter`:
+- [x] Run pytest and verify RED (ModuleNotFoundError: `saptagiri_mcp.firestore_store`).
+- [x] Implement `firestore_store.py` against `google.cloud.firestore_v1.base_query.FieldFilter`:
   - `write_version` writes every `sections/{code}` document first, then the version document with status `draft`.
   - `publish` uses one batch.
   - `published_id` queries `status == "published"` with limit 2, and raises `LookupError` if 2 come back.
-- [ ] Run pytest and verify GREEN.
-- [ ] Commit `feat(timetable-mcp): store timetable versions in Firestore (TICKET-001)`.
+- [x] Run pytest and verify GREEN.
+- [x] Commit `feat(timetable-mcp): store timetable versions in Firestore (TICKET-001)`.
 
 ### Task 5: FirestoreRepository
 
@@ -585,6 +585,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 | 2026-12-03 | Groomed: design, grill decisions, Implementation Plan | Purna | — |
 | 2026-12-03 | Task 2: unregistered signed-in users | Purna | this commit |
 | 2026-12-03 | Task 3: loader split into tables_from_workbook + write_sqlite | Purna | this commit |
+| 2026-12-03 | Task 4: Firestore store (write_version, publish, published_id, read_tables, write_users) | Purna | this commit |
 
 ---
 

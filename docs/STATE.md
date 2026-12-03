@@ -5,8 +5,8 @@ branch: feature/timetable-mcp-deploy
 developer: Purna Chandra Rao
 timestamp: 2026-12-03
 status: IN_PROGRESS
-last_action: Task 3 done (loader split). 22 passed.
-next_action: Task 4 (Firestore store). Task 1 spike waits on gcloud login.
+last_action: Task 4 done (Firestore store). 25 passed.
+next_action: Task 5 (FirestoreRepository). Task 1 spike waits on gcloud login.
 files_in_progress: []
 blockers: []
 ---

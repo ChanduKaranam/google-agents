@@ -1,1 +1,2 @@
 mcp==2.3.0
+google-cloud-firestore==2.34.1
