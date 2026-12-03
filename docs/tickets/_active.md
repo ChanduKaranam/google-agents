@@ -1,5 +1,10 @@
 ---
-active: []
+active:
+  - ticket: TICKET-001
+    feature: timetable-mcp-deploy
+    branch: feature/timetable-mcp-deploy
+    developer: Purna Chandra Rao
+    claimed: 2026-12-03
 last_reset: 2026-07-24
 ---
 
@@ -7,6 +12,7 @@ last_reset: 2026-07-24
 
 | Ticket | Feature | Branch | Developer | Claimed | Sessions |
 |--------|---------|--------|-----------|---------|----------|
+| [TICKET-001](TICKET-001-timetable-mcp-deploy.md) | timetable-mcp-deploy | feature/timetable-mcp-deploy | Purna Chandra Rao | 2026-12-03 | 0 / 3–4 |
 
 ## Pending Lead Review
 
