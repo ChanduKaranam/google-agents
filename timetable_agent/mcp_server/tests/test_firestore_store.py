@@ -48,6 +48,33 @@ def test_publish_switches_exactly_one_version_last():
     assert [p for p, _ in db.log[before:]] == [f"{VERSIONS}/v1", f"{VERSIONS}/v2"]
 
 
+def test_bad_roster_writes_nothing():
+    from saptagiri_mcp.loader import validate_users
+    rows = [{"email": "a@example.edu", "role": "student", "section": "1CSE01", "batch": "B1", "faculty_name": ""},
+            {"email": "b@example.edu", "role": "student", "section": "9XYZ99", "batch": "", "faculty_name": ""}]
+    with pytest.raises(ValueError, match="unknown section"):
+        validate_users(rows, {"1CSE01"}, {"facultyaaa"})
+    ok = validate_users(rows[:1] + [{"email": "t@example.edu", "role": "faculty", "section": "", "batch": "",
+                                     "faculty_name": "Dr. Faculty AAA"}], {"1CSE01"}, {"facultyaaa"})
+    assert ok == [("a@example.edu", "student", "1CSE01", "B1", None),
+                  ("t@example.edu", "faculty", None, None, "facultyaaa")]
+
+
+@needs_xlsx
+def test_loader_cli_publishes_and_loads_roster(tmp_path):
+    from saptagiri_mcp import loader
+    users = tmp_path / "users.csv"
+    users.write_text("email,role,section,batch,faculty_name\nA@example.edu,student,1CSE01,B1,\n")
+    db = FakeFirestore()
+    loader.main([XLSX, "--firestore", "--version-id", "v1", "--publish", "--users", str(users)], client=db)
+    assert published_id(db) == "v1"
+    assert db.docs["timetable_users/a@example.edu"]["section"] == "1CSE01"
+    users.write_text("email,role,section,batch,faculty_name\nz@example.edu,student,9XYZ99,,\n")
+    with pytest.raises(ValueError):
+        loader.main([XLSX, "--firestore", "--version-id", "v2", "--users", str(users)], client=db)
+    assert f"{VERSIONS}/v2" not in db.docs, "a bad roster stops the load before anything is written"
+
+
 def test_two_published_versions_is_an_error():
     db = FakeFirestore()
     for v in ("v1", "v2"):

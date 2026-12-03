@@ -1,6 +1,7 @@
-"""Build the temporary SQLite database from the SOET timetable workbook.
+"""Load the SOET timetable workbook into SQLite (local) or Firestore (deployed).
 
     python -m saptagiri_mcp.loader "/path/to/SOET TT.xlsx" [--anonymize]
+    python -m saptagiri_mcp.loader "/path/to/SOET TT.xlsx" --firestore --version-id ID [--publish] [--users CSV]
 
 --anonymize replaces faculty names, for test deployments.
 data/users.csv (email,role,section,batch,faculty_name) adds sign-in accounts.
@@ -140,23 +141,38 @@ def anonymize(db_path):
     db.close()
 
 
+def read_users_csv(users_csv):
+    with open(users_csv, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def validate_users(rows, section_codes, faculty_ids):
+    """Check every row against the timetable before anything is written.
+    Returns (email, role, section, batch, faculty_id); raises ValueError at the first bad row."""
+    out = []
+    for row in rows:
+        email, role, section, batch, name = (
+            (row.get(k) or "").strip() for k in ("email", "role", "section", "batch", "faculty_name"))
+        faculty = faculty_key(name) if name else None
+        if not email or role not in ("student", "faculty", "coordinator"):
+            raise ValueError(f"users.csv: bad email or role: {email} {role}")
+        if role == "student" and section not in section_codes:
+            raise ValueError(f"users.csv: unknown section for {email}: {section}")
+        if role == "faculty" and faculty not in faculty_ids:
+            raise ValueError(f"users.csv: unknown faculty name for {email}: {name}")
+        out.append((email, role, section or None, batch or None, faculty))
+    return out
+
+
 def add_users(db_path, users_csv):
     """Add sign-in accounts from a CSV. Stops at the first row that does not match the data."""
     db = sqlite3.connect(db_path)
     try:
-        with open(users_csv, newline="", encoding="utf-8-sig") as f, db:
-            for row in csv.DictReader(f):
-                email, role, section, batch, name = (
-                    (row.get(k) or "").strip() for k in ("email", "role", "section", "batch", "faculty_name"))
-                faculty = faculty_key(name) if name else None
-                if not email or role not in ("student", "faculty", "coordinator"):
-                    raise ValueError(f"users.csv: bad email or role: {email} {role}")
-                if role == "student" and not db.execute("SELECT 1 FROM section WHERE code=?", (section,)).fetchone():
-                    raise ValueError(f"users.csv: unknown section for {email}: {section}")
-                if role == "faculty" and not db.execute("SELECT 1 FROM faculty WHERE id=?", (faculty,)).fetchone():
-                    raise ValueError(f"users.csv: unknown faculty name for {email}: {name}")
-                db.execute("INSERT OR REPLACE INTO app_user VALUES (?,?,?,?,?)",
-                           (email, role, section or None, batch or None, faculty))
+        with db:
+            rows = validate_users(read_users_csv(users_csv),
+                                  {r[0] for r in db.execute("SELECT code FROM section")},
+                                  {r[0] for r in db.execute("SELECT id FROM faculty")})
+            db.executemany("INSERT OR REPLACE INTO app_user VALUES (?,?,?,?,?)", rows)
     finally:
         db.close()
 
@@ -233,10 +249,42 @@ def build(xlsx, db_path, alias_csv=None, users_csv=None, anonymise=False):
             "notes": len(tables["notes"])}
 
 
-if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--anonymize"]
-    if len(args) != 1:
-        sys.exit(__doc__)
+def load_firestore(client, xlsx, version_id, alias_csv=None, users_csv=None, publish=False):
+    """Write the workbook as a draft version, optionally publish it, optionally load the roster.
+    The roster is validated first, so a bad row stops the load before anything is written."""
+    from . import firestore_store as store
+    tables = tables_from_workbook(xlsx, alias_csv)
+    users = validate_users(read_users_csv(users_csv), {s[0] for s in tables["sections"]},
+                           {f[0] for f in tables["faculty"]}) if users_csv else []
+    store.write_version(client, version_id, tables)
+    if publish:
+        store.publish(client, version_id)
+    return {"version_id": version_id, "published": publish, "sections": len(tables["sections"]),
+            "class_slots": len(tables["slots"]), "users": store.write_users(client, users)}
+
+
+def main(argv=None, client=None):
+    import argparse
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("xlsx")
+    p.add_argument("--anonymize", action="store_true")
+    p.add_argument("--firestore", action="store_true", help="write to Firestore instead of data/timetable.db")
+    p.add_argument("--version-id", help="Firestore version id, e.g. sem1-2026-27-v1")
+    p.add_argument("--publish", action="store_true", help="make this version the one the server reads")
+    p.add_argument("--users", help="roster CSV: email,role,section,batch,faculty_name")
+    a = p.parse_args(argv)
     data = HERE.parent / "data"
-    print(build(args[0], data / "timetable.db", data / "faculty_alias.csv", data / "users.csv",
-                anonymise="--anonymize" in sys.argv))
+    if not a.firestore:
+        return build(a.xlsx, data / "timetable.db", data / "faculty_alias.csv", a.users or data / "users.csv",
+                     anonymise=a.anonymize)
+    if not a.version_id:
+        p.error("--firestore needs --version-id")
+    if client is None:
+        from google.cloud import firestore
+        from .config import Settings
+        client = firestore.Client(database=Settings.from_env().firestore_database)
+    return load_firestore(client, a.xlsx, a.version_id, data / "faculty_alias.csv", a.users, a.publish)
+
+
+if __name__ == "__main__":
+    print(main())

@@ -404,17 +404,17 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 ```
 `validate_users(rows: list[dict], section_codes: set[str], faculty_ids: set[str]) -> list[tuple]`.
 
-- [ ] Write `test_bad_roster_writes_nothing`. Give `validate_users` rows where the second has an unknown section, and assert it raises `ValueError`. Separately, the existing `test_users_file_adds_accounts_and_rejects_bad_rows` must stay green.
-- [ ] Add a CLI-level test with `main(argv, client=fake)`. Running with `--firestore --version-id v1 --publish --users <tmp csv with 1 good row>` leaves `published_id == "v1"` and one `timetable_users` document.
-- [ ] Run pytest and verify RED.
-- [ ] Implement:
+- [x] Write `test_bad_roster_writes_nothing`. Give `validate_users` rows where the second has an unknown section, and assert it raises `ValueError`. Separately, the existing `test_users_file_adds_accounts_and_rejects_bad_rows` must stay green.
+- [x] Add a CLI-level test with `main(argv, client=fake)`. Running with `--firestore --version-id v1 --publish --users <tmp csv with 1 good row>` leaves `published_id == "v1"` and one `timetable_users` document.
+- [x] Run pytest and verify RED.
+- [x] Implement:
   - Pull `validate_users` out of `add_users`, which now calls it.
   - `main(argv=sys.argv[1:], client=None)` parses the flags.
   - With `--firestore`, it builds `tables_from_workbook`, runs `write_version`, then `publish` if `--publish`, then `write_users(validate_users(...))` if `--users`.
   - The client defaults to `firestore.Client(database=Settings.from_env().firestore_database)`.
   - Without `--firestore`, the behaviour is unchanged.
-- [ ] Run pytest and verify GREEN.
-- [ ] Commit `feat(timetable-mcp): load timetable and roster into Firestore (TICKET-001)`.
+- [x] Run pytest and verify GREEN.
+- [x] Commit `feat(timetable-mcp): load timetable and roster into Firestore (TICKET-001)`.
 
 ### Task 7: Container ships no data and runs sign-in and Firestore
 
@@ -587,6 +587,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 | 2026-12-03 | Task 3: loader split into tables_from_workbook + write_sqlite | Purna | this commit |
 | 2026-12-03 | Task 4: Firestore store (write_version, publish, published_id, read_tables, write_users) | Purna | this commit |
 | 2026-12-03 | Task 5: FirestoreRepository (snapshot to SQLite, 300 s check) registered as firestore | Purna | this commit |
+| 2026-12-03 | Task 6: loader --firestore/--version-id/--publish/--users; validate_users shared | Purna | this commit |
 
 ---
 
