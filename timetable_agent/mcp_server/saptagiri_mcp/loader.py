@@ -12,7 +12,6 @@ import sqlite3
 import sys
 from pathlib import Path
 
-import openpyxl
 
 from .names import clean_name, faculty_key
 
@@ -58,6 +57,7 @@ def split_rooms(text, is_lab):
 
 
 def parse(path):
+    import openpyxl  # dev-only: the server imports this module for write_sqlite
     wb = openpyxl.load_workbook(path, data_only=True)
     sections, subjects, slots, teaching, notes, names = [], {}, [], [], [], {}
     for ws in wb:

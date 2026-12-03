@@ -87,3 +87,14 @@ def test_image_ships_no_data_and_runs_google_firestore():
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert "AUTH_MODE=google" in dockerfile and "DATA_BACKEND=firestore" in dockerfile
     assert "AUTH_MODE=none" not in dockerfile and "access_key" not in dockerfile
+
+
+def test_server_imports_without_dev_packages():
+    # The image installs only requirements.txt; openpyxl (workbook parsing) is dev-only.
+    # Found when the first Firestore revision crashed on start (TICKET-001).
+    import subprocess
+    import sys
+    code = ("import sys; sys.modules['openpyxl'] = None; "
+            "import saptagiri_mcp.server, saptagiri_mcp.repository.firestore")
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
