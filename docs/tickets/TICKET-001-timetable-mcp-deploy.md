@@ -423,13 +423,13 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 - Dockerfile `ENV HOST=0.0.0.0 PORT=8080 AUTH_MODE=google DATA_BACKEND=firestore LOG_PATH=- PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1`.
 - `GOOGLE_CLIENT_ID` and `PUBLIC_URL` are set at deploy time.
 
-- [ ] Write `test_image_ships_no_data_and_runs_google_firestore`. Read the files as text and assert:
+- [x] Write `test_image_ships_no_data_and_runs_google_firestore`. Read the files as text and assert:
   - `.gcloudignore` and `.dockerignore` each have a line `data/`.
   - The Dockerfile contains `AUTH_MODE=google` and `DATA_BACKEND=firestore`, and does not contain `AUTH_MODE=none` or `access_key`.
-- [ ] Run pytest and verify RED.
-- [ ] Edit the three files. Replace the `.gcloudignore` header comment, because `data/timetable.db` is no longer uploaded.
-- [ ] Run pytest and verify GREEN.
-- [ ] Commit `chore(timetable-mcp): deploy with sign-in and Firestore, no data in image (TICKET-001)`.
+- [x] Run pytest and verify RED.
+- [x] Edit the three files. Replace the `.gcloudignore` header comment, because `data/timetable.db` is no longer uploaded.
+- [x] Run pytest and verify GREEN.
+- [x] Commit `chore(timetable-mcp): deploy with sign-in and Firestore, no data in image (TICKET-001)`.
 
 ### Task 8: Data and service account (ops)
 
@@ -588,6 +588,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 | 2026-12-03 | Task 4: Firestore store (write_version, publish, published_id, read_tables, write_users) | Purna | this commit |
 | 2026-12-03 | Task 5: FirestoreRepository (snapshot to SQLite, 300 s check) registered as firestore | Purna | this commit |
 | 2026-12-03 | Task 6: loader --firestore/--version-id/--publish/--users; validate_users shared | Purna | this commit |
+| 2026-12-03 | Task 7: image ships no data; AUTH_MODE=google, DATA_BACKEND=firestore | Purna | this commit |
 
 ---
 

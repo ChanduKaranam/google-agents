@@ -78,3 +78,12 @@ def test_users_file_adds_accounts_and_rejects_bad_rows(tmp_path):
         users.write_text("email,role,section,batch,faculty_name\n" + bad + "\n")
         with pytest.raises(ValueError):
             add_users(copy, users)
+
+
+def test_image_ships_no_data_and_runs_google_firestore():
+    # TICKET-001: real faculty names and keys must never be baked into the container image.
+    for ignore in (".gcloudignore", ".dockerignore"):
+        assert "data/" in (ROOT / ignore).read_text().splitlines(), f"{ignore} must exclude data/"
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "AUTH_MODE=google" in dockerfile and "DATA_BACKEND=firestore" in dockerfile
+    assert "AUTH_MODE=none" not in dockerfile and "access_key" not in dockerfile

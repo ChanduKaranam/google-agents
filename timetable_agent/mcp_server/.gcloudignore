@@ -1,4 +1,4 @@
-# What is NOT uploaded to Cloud Run. data/timetable.db and data/access_key.txt ARE uploaded.
+# What is NOT uploaded to Cloud Run. Timetable data lives in Firestore, never in the image.
 .gcloudignore
 .gitignore
 .venv/
@@ -6,8 +6,7 @@ __pycache__/
 .pytest_cache/
 tests/
 logs/
-data/*.csv
-data/*.tmp
+data/
 *.md
 requirements-dev.txt
 pytest.ini

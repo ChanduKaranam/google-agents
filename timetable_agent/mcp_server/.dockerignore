@@ -5,8 +5,7 @@ __pycache__/
 .pytest_cache/
 tests/
 logs/
-data/*.csv
-data/*.tmp
+data/
 *.md
 requirements-dev.txt
 pytest.ini

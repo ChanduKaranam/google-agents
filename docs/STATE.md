@@ -5,8 +5,8 @@ branch: feature/timetable-mcp-deploy
 developer: Purna Chandra Rao
 timestamp: 2026-12-03
 status: IN_PROGRESS
-last_action: Task 6 done (loader CLI). 31 passed.
-next_action: Task 7 (Dockerfile, ignore files).
+last_action: Task 7 done; code tasks 2-7 complete. 32 passed.
+next_action: Task 1 spike + ops tasks 8-12; need gcloud login.
 files_in_progress: []
 blockers: []
 ---
