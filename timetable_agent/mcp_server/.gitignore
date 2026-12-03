@@ -6,3 +6,4 @@ data/*.csv
 logs/
 .env
 data/access_key.txt
+data/

@@ -9,15 +9,14 @@ from mcp import Client
 from fake_firestore import FakeFirestore
 from saptagiri_mcp import firestore_store as store
 from saptagiri_mcp.config import ROOT, Settings
-from saptagiri_mcp.loader import tables_from_workbook
+from saptagiri_mcp.loader import tables_from_workbook, write_sqlite
 from saptagiri_mcp.repository.firestore import FirestoreRepository
 from saptagiri_mcp.repository.sqlite import SqliteRepository
 from saptagiri_mcp.server import create_server
 
 XLSX = os.environ.get("SOET_XLSX", "")
 DB = ROOT / "data" / "timetable.db"
-needs_data = pytest.mark.skipif(not (os.path.exists(XLSX) and DB.exists()),
-                                reason="set SOET_XLSX and build data/timetable.db")
+needs_data = pytest.mark.skipif(not os.path.exists(XLSX), reason="set SOET_XLSX to the timetable workbook")
 TINY = {
     "version": {"semester": "S", "effective_from": "2026-09-07", "source": "v1.xlsx"},
     "sections": [("1CSE01", "CSE", "Physics", "Advisor A")],
@@ -25,7 +24,7 @@ TINY = {
     "faculty": [("facultyaaa", "Faculty AAA")],
     "teaching": [("1CSE01", "PSC", "", "facultyaaa")],
     "slots": [("1CSE01", "Monday", 1, "08:30", "09:30", "PSC", "A101", None, None)],
-    "notes": [],
+    "notes": ["second note", "first note"],
 }
 
 
@@ -41,12 +40,13 @@ def norm(slots):
     return [{**s, "faculty": sorted(s["faculty"], key=lambda f: (f["batch"], f["faculty_id"]))} for s in slots]
 
 
-@needs_data
-def test_firestore_repository_matches_sqlite(tmp_path):
-    db, tables = FakeFirestore(), tables_from_workbook(XLSX)
+def compare(tables, tmp_path):
+    """Same tables through SQLite directly and through Firestore: every method must agree."""
+    db = FakeFirestore()
     store.write_version(db, "v1", tables)
     store.publish(db, "v1")
-    fs, sq = FirestoreRepository(db, str(tmp_path)), SqliteRepository(str(DB))
+    write_sqlite(tmp_path / "direct.db", tables, users=[])
+    fs, sq = FirestoreRepository(db, str(tmp_path / "fs")), SqliteRepository(str(tmp_path / "direct.db"))
     assert fs.version() == sq.version()
     assert fs.sections() == sq.sections() and fs.sections("ECE") == sq.sections("ECE")
     for s in sq.sections():
@@ -56,6 +56,17 @@ def test_firestore_repository_matches_sqlite(tmp_path):
         assert norm(fs.faculty_slots(faculty_id)) == norm(sq.faculty_slots(faculty_id))
         assert fs.sections_taught(faculty_id) == sq.sections_taught(faculty_id)
     assert fs.find_faculty("kumar") == sq.find_faculty("kumar")
+    assert fs.find_faculty("faculty") == sq.find_faculty("faculty")
+    assert store.read_tables(db, "v1")["notes"] == tables["notes"], "notes keep their order"
+
+
+def test_firestore_repository_matches_sqlite_on_a_small_timetable(tmp_path):
+    compare(TINY, tmp_path)
+
+
+@needs_data
+def test_firestore_repository_matches_sqlite(tmp_path):
+    compare(tables_from_workbook(XLSX), tmp_path)
 
 
 def test_snapshot_refreshes_only_after_interval_and_new_version(tmp_path, monkeypatch):

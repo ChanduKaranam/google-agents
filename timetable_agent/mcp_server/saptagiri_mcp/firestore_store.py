@@ -13,8 +13,11 @@ BATCH_LIMIT = 500  # Firestore's maximum writes per batch
 
 
 def write_version(client, version_id, tables):
-    """Write a draft. Section documents first, the version document last."""
+    """Write a draft. Section documents first, the version document last.
+    A version id is used once: rewriting one could overwrite the live timetable in place."""
     version = client.collection(VERSIONS).document(version_id)
+    if version.get().exists:
+        raise ValueError(f"Version {version_id} already exists; use a new --version-id.")
     by_section = {code: {"programme": p, "cycle": c, "class_advisor": a,
                          "subjects": [], "teaching": [], "slots": []}
                   for code, p, c, a in tables["sections"]}
@@ -43,11 +46,16 @@ def published_id(client):
 
 
 def publish(client, version_id):
-    """Make one draft the published version, archiving the old one, in a single atomic batch."""
-    old = published_id(client)
+    """Make one draft the published version, archiving every other published one, in one batch.
+    Archiving all of them (not just one) repairs the state two overlapping publishes can leave."""
+    # ponytail: read-then-batch, not a transaction. Two publishes at the same moment can still
+    # leave two published (server answers "unavailable"); the next publish repairs it. Use a
+    # Firestore transaction once the builder agent publishes automatically.
+    published = client.collection(VERSIONS).where(filter=FieldFilter("status", "==", "published")).stream()
     batch = client.batch()
-    if old and old != version_id:
-        batch.update(client.collection(VERSIONS).document(old), {"status": "archived"})
+    for doc in published:
+        if doc.id != version_id:
+            batch.update(client.collection(VERSIONS).document(doc.id), {"status": "archived"})
     batch.update(client.collection(VERSIONS).document(version_id), {"status": "published"})
     batch.commit()
 
@@ -69,7 +77,16 @@ def read_tables(client, version_id):
 
 
 def write_users(client, rows):
-    """rows: validated (email, role, section, batch, faculty_id). Returns how many were written."""
+    """Replace the whole roster. rows: validated (email, role, section, batch, faculty_id).
+    Anyone not in rows is deleted, so a person dropped from the roster loses their role.
+    Returns how many were written."""
+    keep = {r[0].lower() for r in rows}
+    gone = [doc.id for doc in client.collection(USERS).stream() if doc.id not in keep]
+    for i in range(0, len(gone), BATCH_LIMIT):
+        batch = client.batch()
+        for email in gone[i:i + BATCH_LIMIT]:
+            batch.delete(client.collection(USERS).document(email))
+        batch.commit()
     for i in range(0, len(rows), BATCH_LIMIT):
         batch = client.batch()
         for email, role, section, batch_, faculty_id in rows[i:i + BATCH_LIMIT]:

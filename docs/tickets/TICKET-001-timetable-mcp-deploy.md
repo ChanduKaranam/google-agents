@@ -238,6 +238,7 @@ All tests live in `timetable_agent/mcp_server/tests/`. They use an in-memory `Fa
   - Faculty names are real.
   - Mitigations: not in git, not in the image, no names listed to users who aren't allowed to see them (existing `test_limited_users_never_get_a_list_of_names`), and logs kept 30 days.
   - The pilot images that contain names are deleted in Task 12.
+- **Accepted risk (Purna, 2026-12-03, after code review):** an `unregistered` user is refused faculty timetables but can open every section timetable, which lists faculty names, so a faculty member's week can be reassembled. Until the roster is loaded that is everyone. Accepted: names in section timetables are not treated as sensitive. Revisit when the real roster lands (option: hide names for `unregistered`).
 - **Low-code support unproven.** Task 1 checks it. If it fails, swap the criterion (see Decisions).
 - **Org policy.** The constraint must be overridable at project level, which Task 1 verifies. If only the org level works, Purna sets it at the org level, scoped by condition or tag to this project if possible.
 - **Shared Firestore `(default)`.** Possibly owned by another team. Our collections are prefixed, and our service account has `roles/datastore.viewer` on the whole project. That is broader than needed: it can read the other team's collections too. Accepted, because the server is read-only.
@@ -589,6 +590,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 | 2026-12-03 | Task 5: FirestoreRepository (snapshot to SQLite, 300 s check) registered as firestore | Purna | this commit |
 | 2026-12-03 | Task 6: loader --firestore/--version-id/--publish/--users; validate_users shared | Purna | this commit |
 | 2026-12-03 | Task 7: image ships no data; AUTH_MODE=google, DATA_BACKEND=firestore | Purna | this commit |
+| 2026-12-03 | Code review (2 BLOCK, 5 WARN, 4 NIT). Fixed: version ids are single-use; publish archives every published version; roster load replaces the roster; emails lowercased and unique; --firestore refuses --anonymize; build cleans up its staging file and data/ is git-ignored; old snapshot files deleted; always-on small-timetable backend comparison. Accepted: faculty names visible to unregistered users. Deferred (ponytail): transactional publish; NITs on refresh back-off and faculty-map read outside the lock. | Purna | this commit |
 
 ---
 

@@ -64,6 +64,9 @@ class FakeBatch:
     def update(self, ref, data):
         self.ops.append((ref.path, "update", data))
 
+    def delete(self, ref):
+        self.ops.append((ref.path, "delete", None))
+
     def commit(self):
         self.db._apply(self.ops)
 
@@ -80,7 +83,9 @@ class FakeFirestore:
 
     def _apply(self, ops):
         for path, kind, data in ops:
-            if kind == "update":
+            if kind == "delete":
+                self.docs.pop(path, None)
+            elif kind == "update":
                 if path not in self.docs:
                     raise KeyError(f"No document to update: {path}")
                 self.docs[path] = {**self.docs[path], **copy.deepcopy(data)}

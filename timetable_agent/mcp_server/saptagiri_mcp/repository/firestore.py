@@ -31,11 +31,12 @@ class FirestoreRepository(TimetableRepository):
                     self._id, self._sqlite, self._faculty = None, None, {}
                 elif version_id != self._id:
                     tables = store.read_tables(self.client, version_id)
-                    # ponytail: old snapshot files stay in /tmp (about 1 MB each, one per publish);
-                    # delete them here if versions are ever published many times a day.
                     path = self.dir / f"timetable-{version_id}.db"
                     write_sqlite(path, tables, users=[])
+                    old = self._sqlite.path if self._sqlite else None
                     self._id, self._sqlite = version_id, SqliteRepository(str(path))
+                    if old and old != path.resolve():
+                        old.unlink(missing_ok=True)  # /tmp on Cloud Run is memory
                     self._faculty = dict(tables["faculty"])
                 self._checked = now
             if self._sqlite is None:

@@ -82,3 +82,51 @@ def test_two_published_versions_is_an_error():
         db.docs[f"{VERSIONS}/{v}"]["status"] = "published"
     with pytest.raises(LookupError):
         published_id(db)
+
+
+def test_existing_version_id_is_refused():
+    # Review BLOCK: re-using a version id overwrote the live version and flipped it back to draft.
+    db = FakeFirestore()
+    write_version(db, "v1", TINY)
+    publish(db, "v1")
+    before = dict(db.docs)
+    with pytest.raises(ValueError, match="already exists"):
+        write_version(db, "v1", {**TINY, "sections": []})
+    assert db.docs == before and published_id(db) == "v1"
+
+
+def test_publish_archives_every_published_version():
+    # Two overlapping publishes can leave two versions published; the next publish repairs it.
+    db = FakeFirestore()
+    for v in ("v1", "v2", "v3"):
+        write_version(db, v, TINY)
+    for v in ("v1", "v2"):
+        db.docs[f"{VERSIONS}/{v}"]["status"] = "published"
+    publish(db, "v3")
+    assert published_id(db) == "v3"
+    assert {db.docs[f"{VERSIONS}/{v}"]["status"] for v in ("v1", "v2")} == {"archived"}
+
+
+def test_roster_load_replaces_the_whole_roster():
+    # Someone dropped from users.csv must lose access, not keep their old role.
+    from saptagiri_mcp.firestore_store import USERS, write_users
+    db = FakeFirestore()
+    write_users(db, [("a@example.edu", "coordinator", None, None, None),
+                     ("b@example.edu", "student", "1CSE01", "B1", None)])
+    write_users(db, [("b@example.edu", "student", "1CSE01", "B2", None)])
+    assert f"{USERS}/a@example.edu" not in db.docs
+    assert db.docs[f"{USERS}/b@example.edu"]["batch"] == "B2"
+
+
+def test_roster_emails_are_lowercased_and_unique():
+    from saptagiri_mcp.loader import validate_users
+    row = {"role": "student", "section": "1CSE01", "batch": "B1", "faculty_name": ""}
+    assert validate_users([{**row, "email": "A@Example.edu"}], {"1CSE01"}, set())[0][0] == "a@example.edu"
+    with pytest.raises(ValueError, match="twice"):
+        validate_users([{**row, "email": "A@x.edu"}, {**row, "email": "a@x.edu"}], {"1CSE01"}, set())
+
+
+def test_firestore_load_refuses_anonymize():
+    from saptagiri_mcp import loader
+    with pytest.raises(SystemExit):
+        loader.main(["any.xlsx", "--firestore", "--version-id", "v1", "--anonymize"], client=FakeFirestore())

@@ -149,10 +149,14 @@ def read_users_csv(users_csv):
 def validate_users(rows, section_codes, faculty_ids):
     """Check every row against the timetable before anything is written.
     Returns (email, role, section, batch, faculty_id); raises ValueError at the first bad row."""
-    out = []
+    out, seen = [], set()
     for row in rows:
         email, role, section, batch, name = (
             (row.get(k) or "").strip() for k in ("email", "role", "section", "batch", "faculty_name"))
+        email = email.lower()
+        if email in seen:
+            raise ValueError(f"users.csv: {email} appears twice")
+        seen.add(email)
         faculty = faculty_key(name) if name else None
         if not email or role not in ("student", "faculty", "coordinator"):
             raise ValueError(f"users.csv: bad email or role: {email} {role}")
@@ -238,12 +242,16 @@ def build(xlsx, db_path, alias_csv=None, users_csv=None, anonymise=False):
     tables = tables_from_workbook(xlsx, alias_csv)
     db_path = Path(db_path)
     tmp = db_path.with_suffix(".build")
-    write_sqlite(tmp, tables)
-    if anonymise:
-        anonymize(tmp)
-    if users_csv and Path(users_csv).exists():
-        add_users(tmp, users_csv)
-    tmp.replace(db_path)
+    try:
+        write_sqlite(tmp, tables)
+        if anonymise:
+            anonymize(tmp)
+        if users_csv and Path(users_csv).exists():
+            add_users(tmp, users_csv)
+        tmp.replace(db_path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # the half-built file holds real faculty names
+        raise
     return {"sections": len(tables["sections"]), "class_slots": len(tables["slots"]),
             "faculty": len(tables["faculty"]), "teaching_rows": len(tables["teaching"]),
             "notes": len(tables["notes"])}
@@ -273,6 +281,8 @@ def main(argv=None, client=None):
     p.add_argument("--publish", action="store_true", help="make this version the one the server reads")
     p.add_argument("--users", help="roster CSV: email,role,section,batch,faculty_name")
     a = p.parse_args(argv)
+    if a.firestore and a.anonymize:
+        p.error("--anonymize works only for the local SQLite database, not --firestore")
     data = HERE.parent / "data"
     if not a.firestore:
         return build(a.xlsx, data / "timetable.db", data / "faculty_alias.csv", a.users or data / "users.csv",
