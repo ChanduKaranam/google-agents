@@ -5,8 +5,8 @@ branch: feature/timetable-mcp-deploy
 developer: Purna Chandra Rao
 timestamp: 2026-12-03
 status: IN_PROGRESS
-last_action: Task 7 done; code tasks 2-7 complete. 32 passed.
-next_action: Task 1 spike + ops tasks 8-12; need gcloud login.
+last_action: Firestore loaded+published; private Cloud Run revision 00003-gdc live (AUTH_MODE=none + secret path, GE invoker only). 39 passed.
+next_action: Purna: in console check MCP org policy, add custom MCP data store, test Agent Designer (spike). Then OAuth client (Task 9).
 files_in_progress: []
 blockers: []
 ---
