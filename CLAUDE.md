@@ -86,6 +86,15 @@ Excel templates · `infra/` re-runnable deploy scripts · `docs/` GE_CONNECT_STE
 MCP_SERVER_DESCRIPTION, AGENT_TOOL_MAP, HOW_TO_UPDATE_DATA, QA_REPORT.
 
 ## Deployment state (2026-12-02)
+- **AGENT CONNECTED & LIVE (2026-12-03):** the ExamMitra low-code agent
+  (agents/10846025169564278355, TL-GE-Standard app) is wired to the MCP server.
+  How: GE data store `exammitra-mcp_1796282004422` (custom_mcp, 14 dynamicTools)
+  → attached to the engine via PATCH dataStoreIds (the console had attached a
+  WRONG store from an earlier attempt) → attached to all 4 agent nodes via
+  `llmAgentNode.dataStoreSpecs` in BOTH nodes and deployedNodes, with per-agent
+  tool-steering paragraphs appended to instructions. Note: low-code agents bind
+  MCP at DATA-STORE level per node (no per-tool selection in the agent; tool
+  enablement lives on the data store's Actions). End-to-end test passed.
 - MCP server LIVE (private): `https://exammitra-mcp-gkbrnu6o5a-el.a.run.app/mcp`
   (Cloud Run `exammitra-mcp`, asia-south1, SA exammitra-mcp = datastore.viewer +
   aiplatform.user; run.invoker granted to the GE service agent). Wire-verified:
