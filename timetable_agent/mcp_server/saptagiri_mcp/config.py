@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parent.parent
 class Settings:
     data_backend: str = "sqlite"
     sqlite_path: str = str(ROOT / "data" / "timetable.db")
+    firestore_database: str = "(default)"
+    snapshot_seconds: int = 300         # firestore: how often to check for a newly published version
+    snapshot_dir: str = "/tmp/timetable"  # firestore: where the local SQLite copy is written
     auth_mode: str = "dev"              # dev | google | none
     access_key: str = ""                # none: secret last part of the address
     access_key_file: str = str(ROOT / "data" / "access_key.txt")

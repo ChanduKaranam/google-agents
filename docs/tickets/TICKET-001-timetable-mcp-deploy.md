@@ -379,21 +379,21 @@ All tests live in `timetable_agent/mcp_server/tests/`. They use an in-memory `Fa
 **Files:** Create `saptagiri_mcp/repository/firestore.py` · Modify `saptagiri_mcp/repository/__init__.py`, `saptagiri_mcp/config.py` (add `firestore_database: str = "(default)"`, `snapshot_seconds: int = 300`, `snapshot_dir: str = "/tmp/timetable"`) · Test `tests/test_firestore_repository.py`
 **Interfaces:** `FirestoreRepository(client, snapshot_dir: str, snapshot_seconds: int = 300, clock=time.monotonic)`; `BACKENDS["firestore"]`.
 
-- [ ] Write `test_firestore_repository_matches_sqlite`:
+- [x] Write `test_firestore_repository_matches_sqlite`:
   - Load the workbook into the fake and publish it.
   - Call `write_users(fake, [("student.cse@example.edu","student","1CSE01","B1",None)])`.
   - For every section code and every faculty id, assert that `section_slots`, `faculty_slots`, `sections_taught`, `sections()`, `version()` and `find_faculty("kumar")` are equal on `FirestoreRepository` and on `SqliteRepository(data/timetable.db)`.
-- [ ] Write `test_snapshot_refreshes_only_after_interval_and_new_version`. Use a fake clock and count `published_id` calls through a fake wrapper:
+- [x] Write `test_snapshot_refreshes_only_after_interval_and_new_version`. Use a fake clock and count `published_id` calls through a fake wrapper:
   - The first call loads.
   - A second call at t+10 makes no query.
   - At t+301 it queries, and with the id unchanged it does not rebuild (the file's mtime is unchanged).
   - After `publish(v2)` and t+602, `version()["source"]` is v2's.
-- [ ] Write `test_user_lookup_reads_timetable_users`: the known email (in mixed case) returns role `student` and section `1CSE01`; an unknown email returns `None`.
-- [ ] Write `test_nothing_published_is_unavailable`. With an empty fake, an MCP call `whoami` through `create_server(settings, repository=FirestoreRepository(fake, ...))` with `auth_mode="dev"` returns the error "The timetable data is unavailable right now."
-- [ ] Run pytest and verify RED.
-- [ ] Implement `firestore.py` as described in Tool Contracts. Register `_firestore(settings)` in `BACKENDS`; the Firestore import happens inside the factory. Add the three `Settings` fields.
-- [ ] Run pytest and verify GREEN.
-- [ ] Commit `feat(timetable-mcp): read the published timetable from Firestore (TICKET-001)`.
+- [x] Write `test_user_lookup_reads_timetable_users`: the known email (in mixed case) returns role `student` and section `1CSE01`; an unknown email returns `None`.
+- [x] Write `test_nothing_published_is_unavailable`. With an empty fake, an MCP call `whoami` through `create_server(settings, repository=FirestoreRepository(fake, ...))` with `auth_mode="dev"` returns the error "The timetable data is unavailable right now."
+- [x] Run pytest and verify RED.
+- [x] Implement `firestore.py` as described in Tool Contracts. Register `_firestore(settings)` in `BACKENDS`; the Firestore import happens inside the factory. Add the three `Settings` fields.
+- [x] Run pytest and verify GREEN.
+- [x] Commit `feat(timetable-mcp): read the published timetable from Firestore (TICKET-001)`.
 
 ### Task 6: Loader CLI for Firestore and roster
 
@@ -586,6 +586,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 | 2026-12-03 | Task 2: unregistered signed-in users | Purna | this commit |
 | 2026-12-03 | Task 3: loader split into tables_from_workbook + write_sqlite | Purna | this commit |
 | 2026-12-03 | Task 4: Firestore store (write_version, publish, published_id, read_tables, write_users) | Purna | this commit |
+| 2026-12-03 | Task 5: FirestoreRepository (snapshot to SQLite, 300 s check) registered as firestore | Purna | this commit |
 
 ---
 

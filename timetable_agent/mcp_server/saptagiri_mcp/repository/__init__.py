@@ -8,7 +8,14 @@ def _sqlite(settings: Settings) -> TimetableRepository:
     return SqliteRepository(settings.sqlite_path)
 
 
-BACKENDS = {"sqlite": _sqlite}
+def _firestore(settings: Settings) -> TimetableRepository:
+    from google.cloud import firestore
+    from .firestore import FirestoreRepository
+    return FirestoreRepository(firestore.Client(database=settings.firestore_database),
+                               settings.snapshot_dir, settings.snapshot_seconds)
+
+
+BACKENDS = {"sqlite": _sqlite, "firestore": _firestore}
 
 
 def create_repository(settings: Settings) -> TimetableRepository:
