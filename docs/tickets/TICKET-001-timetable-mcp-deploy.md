@@ -597,7 +597,8 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 
 ## Delays & Blockers
 
-**Active blockers:** none
+**Active blockers:**
+- 2026-12-03 — Spike blocked: creating the custom MCP data store in app `tl-ge-standard-aug-2026_1786977983132` is denied by `constraints/discoveryengine.managed.disableCustomMcpServerConnector` (tracking c4502137668917036). Purna has no org-policy rights in org 134605832225. Needs a Tilicho Organization Policy Administrator to set a project-level override on `ge-standard-trail` to Not enforced.
 
 ---
 

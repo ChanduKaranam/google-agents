@@ -8,7 +8,7 @@ status: IN_PROGRESS
 last_action: Firestore loaded+published; private Cloud Run revision 00003-gdc live (AUTH_MODE=none + secret path, GE invoker only). 39 passed.
 next_action: Purna: in console check MCP org policy, add custom MCP data store, test Agent Designer (spike). Then OAuth client (Task 9).
 files_in_progress: []
-blockers: []
+blockers: ["Org policy discoveryengine.managed.disableCustomMcpServerConnector enforced; needs Tilicho org-policy admin override on ge-standard-trail"]
 ---
 
 # Active Session State
