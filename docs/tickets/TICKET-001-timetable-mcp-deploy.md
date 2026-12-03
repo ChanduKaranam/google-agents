@@ -337,16 +337,16 @@ All tests live in `timetable_agent/mcp_server/tests/`. They use an in-memory `Fa
 **Files:** Modify `saptagiri_mcp/loader.py` · Test `tests/test_loader_split.py`
 **Interfaces:** `tables_from_workbook(xlsx: str, alias_csv: str | None = None) -> Tables`; `write_sqlite(db_path: str, tables: Tables, users: list[tuple] = DEMO_USERS) -> None`; `DEMO_USERS: list[tuple]`.
 
-- [ ] Write `test_build_equals_write_sqlite_of_tables`:
+- [x] Write `test_build_equals_write_sqlite_of_tables`:
   - It is skipped unless env `SOET_XLSX` points at the workbook.
   - Run `build(xlsx, tmp/a.db)`, and separately `write_sqlite(tmp/b.db, tables_from_workbook(xlsx))`.
   - Assert that every table in schema.sql has identical `SELECT * ... ORDER BY 1,2,3` rows in both databases.
-- [ ] Run `SOET_XLSX="/mnt/c/Users/PurnaChandraRao/Downloads/SOET TT(EC &PC) as on 7 _10_26.xlsx" .venv/bin/python -m pytest -q tests/test_loader_split.py` and verify RED with an ImportError on `tables_from_workbook`.
-- [ ] Move the alias handling and the row building out of `build()` into `tables_from_workbook`. The demo users are `DEMO_USERS`, where the faculty demo user's id is the `PSC` teacher of `1CSE01`, resolved inside `write_sqlite` exactly as today.
+- [x] Run `SOET_XLSX="/mnt/c/Users/PurnaChandraRao/Downloads/SOET TT(EC &PC) as on 7 _10_26.xlsx" .venv/bin/python -m pytest -q tests/test_loader_split.py` and verify RED with an ImportError on `tables_from_workbook`.
+- [x] Move the alias handling and the row building out of `build()` into `tables_from_workbook`. The demo users are `DEMO_USERS`, where the faculty demo user's id is the `PSC` teacher of `1CSE01`, resolved inside `write_sqlite` exactly as today.
   - `write_sqlite` does the schema, the inserts, the temp file and the replace.
   - `build()` becomes `tables_from_workbook`, then `write_sqlite`, then the existing anonymise and users steps, with the same return dict.
-- [ ] Run the full pytest and verify GREEN.
-- [ ] Commit `refactor(timetable-mcp): split loader into parse and write (TICKET-001)`.
+- [x] Run the full pytest and verify GREEN.
+- [x] Commit `refactor(timetable-mcp): split loader into parse and write (TICKET-001)`.
 
 ### Task 4: Firestore store (writer and reader)
 
@@ -584,6 +584,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 | 2026-12-03 | Ticket scaffolded via /new-feature | Purna | 775ad16 |
 | 2026-12-03 | Groomed: design, grill decisions, Implementation Plan | Purna | — |
 | 2026-12-03 | Task 2: unregistered signed-in users | Purna | this commit |
+| 2026-12-03 | Task 3: loader split into tables_from_workbook + write_sqlite | Purna | this commit |
 
 ---
 

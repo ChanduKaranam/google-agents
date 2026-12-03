@@ -161,7 +161,19 @@ def add_users(db_path, users_csv):
         db.close()
 
 
-def build(xlsx, db_path, alias_csv=None, users_csv=None, anonymise=False):
+VERSION = {"semester": "Semester I 2026-27", "effective_from": "2026-09-07"}
+# Made-up demo accounts, replaced by the real user mapping later. None = the PSC teacher of 1CSE01.
+DEMO_USERS = [
+    ("student.cse@example.edu", "student", "1CSE01", "B1", None),
+    ("student.ece@example.edu", "student", "1ECE01", "B2", None),
+    ("faculty.demo@example.edu", "faculty", None, None, None),
+    ("coordinator.demo@example.edu", "coordinator", None, None, None),
+]
+
+
+def tables_from_workbook(xlsx, alias_csv=None):
+    """Everything one published timetable version holds, as rows in schema.sql column order
+    (without version_id). Shared by the SQLite and Firestore paths."""
     sections, subjects, slots, teaching, notes, names = parse(xlsx)
     alias = {}
     if alias_csv and Path(alias_csv).exists():
@@ -173,38 +185,52 @@ def build(xlsx, db_path, alias_csv=None, users_csv=None, anonymise=False):
                     names[faculty_key(agreed)] = agreed
     teaching = [(s, c, b, alias.get(k, k)) for s, c, b, k in teaching]
     used = {t[3] for t in teaching}
+    return {"version": {**VERSION, "source": Path(xlsx).name},
+            "sections": sections,
+            "subjects": [(s, c, *v) for (s, c), v in subjects.items()],
+            "faculty": sorted((k, names[k]) for k in used),
+            "teaching": teaching, "slots": slots, "notes": notes}
 
+
+def write_sqlite(db_path, tables, users=DEMO_USERS):
+    """Write one version as the published timetable. Temp file then replace, so readers never
+    see a half-written database."""
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = db_path.with_suffix(".tmp")
     tmp.unlink(missing_ok=True)
     db = sqlite3.connect(tmp)
     db.executescript((HERE / "schema.sql").read_text())
-    db.execute("INSERT INTO timetable_version VALUES (1,'Semester I 2026-27','2026-09-07',?,'published')",
-               (Path(xlsx).name,))
-    db.executemany("INSERT INTO section VALUES (1,?,?,?,?)", sections)
-    db.executemany("INSERT INTO subject VALUES (1,?,?,?,?)", [(s, c, *v) for (s, c), v in subjects.items()])
-    db.executemany("INSERT INTO faculty VALUES (?,?)", sorted((k, names[k]) for k in used))
-    db.executemany("INSERT INTO teaching VALUES (1,?,?,?,?)", teaching)
-    db.executemany("INSERT INTO class_slot VALUES (1,?,?,?,?,?,?,?,?,?)", slots)
-    db.executemany("INSERT INTO data_note VALUES (1,?)", [(n,) for n in notes])
-    # Made-up demo accounts, replaced by the real user mapping later.
+    v = tables["version"]
+    db.execute("INSERT INTO timetable_version VALUES (1,?,?,?,'published')",
+               (v["semester"], v["effective_from"], v["source"]))
+    db.executemany("INSERT INTO section VALUES (1,?,?,?,?)", tables["sections"])
+    db.executemany("INSERT INTO subject VALUES (1,?,?,?,?)", tables["subjects"])
+    db.executemany("INSERT INTO faculty VALUES (?,?)", tables["faculty"])
+    db.executemany("INSERT INTO teaching VALUES (1,?,?,?,?)", tables["teaching"])
+    db.executemany("INSERT INTO class_slot VALUES (1,?,?,?,?,?,?,?,?,?)", tables["slots"])
+    db.executemany("INSERT INTO data_note VALUES (1,?)", [(n,) for n in tables["notes"]])
     teacher = db.execute("SELECT faculty_id FROM teaching WHERE section='1CSE01' AND subject='PSC'").fetchone()
     db.executemany("INSERT INTO app_user VALUES (?,?,?,?,?)", [
-        ("student.cse@example.edu", "student", "1CSE01", "B1", None),
-        ("student.ece@example.edu", "student", "1ECE01", "B2", None),
-        ("faculty.demo@example.edu", "faculty", None, None, teacher[0] if teacher else None),
-        ("coordinator.demo@example.edu", "coordinator", None, None, None),
-    ])
+        (e, r, s, b, f or (teacher[0] if r == "faculty" and teacher else None)) for e, r, s, b, f in users])
     db.commit()
     db.close()
+    tmp.replace(db_path)
+
+
+def build(xlsx, db_path, alias_csv=None, users_csv=None, anonymise=False):
+    tables = tables_from_workbook(xlsx, alias_csv)
+    db_path = Path(db_path)
+    tmp = db_path.with_suffix(".build")
+    write_sqlite(tmp, tables)
     if anonymise:
         anonymize(tmp)
     if users_csv and Path(users_csv).exists():
         add_users(tmp, users_csv)
     tmp.replace(db_path)
-    return {"sections": len(sections), "class_slots": len(slots), "faculty": len(used),
-            "teaching_rows": len(teaching), "notes": len(notes)}
+    return {"sections": len(tables["sections"]), "class_slots": len(tables["slots"]),
+            "faculty": len(tables["faculty"]), "teaching_rows": len(tables["teaching"]),
+            "notes": len(tables["notes"])}
 
 
 if __name__ == "__main__":
