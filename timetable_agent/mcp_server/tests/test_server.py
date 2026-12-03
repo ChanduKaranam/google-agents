@@ -57,9 +57,21 @@ def test_student_cannot_see_other_section_or_faculty(tmp_path):
     assert not call(STUDENT, "get_section_timetable", tmp_path, {"section": "1CSE05"}, student_scope="all")[0]
 
 
-def test_unknown_user_gets_nothing(tmp_path):
-    for tool, args in [("whoami", {}), ("list_sections", {}), ("get_section_timetable", {"section": "1CSE01"})]:
-        assert call("stranger@example.edu", tool, tmp_path, args)[0]
+def test_unregistered_user_sees_sections_not_faculty(tmp_path):
+    # Signed in but not on the roster (TICKET-001): ask by section, never see faculty timetables.
+    stranger = "stranger@example.edu"
+    error, data = call(stranger, "whoami", tmp_path)
+    assert not error and data["role"] == "unregistered"
+    assert not call(stranger, "get_section_timetable", tmp_path, {"section": "1CSE05"})[0]
+    assert not call(stranger, "get_class_details", tmp_path, {"subject": "MAT", "section": "1CSE05"})[0]
+    error, text = call(stranger, "get_faculty_timetable", tmp_path, {"faculty_name": "kumar"})
+    assert error and "registered accounts" in text
+    error, text = call(stranger, "get_my_timetable", tmp_path)
+    assert error and "section and lab batch" in text
+
+
+def test_empty_email_is_still_refused(tmp_path):
+    assert call("", "whoami", tmp_path)[0]
 
 
 def test_faculty_own_timetable_and_scope(tmp_path):

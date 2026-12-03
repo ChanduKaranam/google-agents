@@ -24,6 +24,8 @@ def normal_batch(batch):
 
 GUEST = {"role": "guest", "section": None, "batch": None, "faculty_id": None, "faculty_name": None}
 SEES_ALL = ("coordinator", "guest")
+# Signed in but not on the roster: may look up any section, never a faculty timetable.
+UNREGISTERED = {"role": "unregistered", "section": None, "batch": None, "faculty_id": None, "faculty_name": None}
 
 
 def normal_day(day):
@@ -42,17 +44,16 @@ class TimetableService:
     def user(self, email):
         if self.settings.auth_mode == "none":  # pilot: nobody signs in, so there is nobody to look up
             return GUEST
-        user = self.repo.user(email) if email else None
-        if not user:
+        if not email:
             raise Denied("This account is not registered for the timetable assistant.")
-        return user
+        return self.repo.user(email) or UNREGISTERED
 
     def _reply(self, **data):
         v = self.repo.version()
         return {"semester": v["semester"], "effective_from": v["effective_from"], **data}
 
     def _check_section(self, user, section):
-        if user["role"] in SEES_ALL:
+        if user["role"] in SEES_ALL or user["role"] == "unregistered":
             return
         if user["role"] == "student":
             if self.settings.student_scope == "all" or section == user["section"]:
@@ -108,6 +109,9 @@ class TimetableService:
         if u["role"] == "faculty" and u["faculty_id"]:
             return self._reply(faculty=u["faculty_name"], classes=self._public(self._taught(u["faculty_id"], day)),
                                note="First-year classes only.")
+        if u["role"] == "unregistered":
+            raise BadRequest("This account is not registered yet. Ask the user for their section and lab batch "
+                             "(B1 or B2), then use get_section_timetable.")
         if u["role"] == "guest":
             raise BadRequest("There is no sign-in. Ask the user for their section and lab batch (B1 or B2), "
                              "then use get_section_timetable. For faculty, ask their faculty name and use "
@@ -130,6 +134,8 @@ class TimetableService:
 
     def faculty_timetable(self, email, faculty_name, day=None):
         u, day = self.user(email), normal_day(day)
+        if u["role"] == "unregistered":
+            raise Denied("Faculty timetables are only for registered accounts.")
         scope = self.settings.student_scope if u["role"] == "student" else self.settings.faculty_scope
         limited = u["role"] not in SEES_ALL and scope != "all"
         if limited and u["role"] == "student":

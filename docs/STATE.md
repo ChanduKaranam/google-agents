@@ -4,9 +4,9 @@ feature: timetable-mcp-deploy
 branch: feature/timetable-mcp-deploy
 developer: Purna Chandra Rao
 timestamp: 2026-12-03
-status: GROOMED_APPROVED
-last_action: Groomed TICKET-001 (design, grill, 12-task Implementation Plan). Lead self-approved.
-next_action: Run /build-ticket timetable-mcp-deploy — Task 1 (spike, ops) first; needs gcloud login in WSL.
+status: IN_PROGRESS
+last_action: Task 2 done (unregistered users). Baseline 20 passed; now 21.
+next_action: Task 3 (loader split). Task 1 spike waits on gcloud login.
 files_in_progress: []
 blockers: []
 ---

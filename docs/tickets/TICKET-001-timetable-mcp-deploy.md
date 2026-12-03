@@ -2,7 +2,7 @@
 ticket: TICKET-001
 feature: timetable-mcp-deploy
 branch: feature/timetable-mcp-deploy
-status: APPROVED   # TODO | GROOMED | CHANGES_REQUESTED | APPROVED | IN_PROGRESS | BLOCKED | READY_FOR_REVIEW | COMPLETED
+status: IN_PROGRESS   # TODO | GROOMED | CHANGES_REQUESTED | APPROVED | IN_PROGRESS | BLOCKED | READY_FOR_REVIEW | COMPLETED
 co_claimants:
   agent: ""
 estimated_sessions: "3–4"
@@ -315,22 +315,22 @@ All tests live in `timetable_agent/mcp_server/tests/`. They use an in-memory `Fa
 **Files:** Modify `saptagiri_mcp/service.py` · Test `tests/test_server.py`
 **Interfaces:** `TimetableService.user(email) -> dict` returns `UNREGISTERED` for a non-empty, unknown email.
 
-- [ ] Replace `test_unknown_user_gets_nothing` with `test_unregistered_user_sees_sections_not_faculty`. With `call("stranger@example.edu", ...)`, assert:
+- [x] Replace `test_unknown_user_gets_nothing` with `test_unregistered_user_sees_sections_not_faculty`. With `call("stranger@example.edu", ...)`, assert:
   - `whoami` returns `role == "unregistered"`.
   - `get_section_timetable {"section": "1CSE05"}` is not an error.
   - `get_class_details {"subject": "MAT", "section": "1CSE05"}` is not an error.
   - `get_faculty_timetable {"faculty_name": "kumar"}` is an error containing "registered accounts".
   - `get_my_timetable` is an error containing "section and lab batch".
-- [ ] Add `test_empty_email_is_still_refused`: `call("", "whoami", tmp_path)[0]` is True.
-- [ ] Run `.venv/bin/python -m pytest -q` and verify RED. The new tests must fail on the unregistered assertions, not on import.
-- [ ] In `service.py`:
+- [x] Add `test_empty_email_is_still_refused`: `call("", "whoami", tmp_path)[0]` is True.
+- [x] Run `.venv/bin/python -m pytest -q` and verify RED. The new tests must fail on the unregistered assertions, not on import.
+- [x] In `service.py`:
   - Add `UNREGISTERED`.
   - In `user()`, return it when `email` is set but `self.repo.user(email)` is `None`.
   - Add `"unregistered"` to the sees-all check in `_check_section` only. Do not add it to `SEES_ALL`, because `faculty_timetable` uses that.
   - In `faculty_timetable`, raise `Denied("Faculty timetables are only for registered accounts.")` when the role is `unregistered`.
   - In `my_timetable`, raise `BadRequest("This account is not registered yet. Ask the user for their section and lab batch (B1 or B2), then use get_section_timetable.")` when the role is `unregistered`.
-- [ ] Run pytest and verify GREEN, including all earlier tests.
-- [ ] Commit `feat(timetable-mcp): let unregistered signed-in users ask by section (TICKET-001)`.
+- [x] Run pytest and verify GREEN, including all earlier tests.
+- [x] Commit `feat(timetable-mcp): let unregistered signed-in users ask by section (TICKET-001)`.
 
 ### Task 3: Split the loader into parse and write
 
@@ -583,6 +583,7 @@ python -m saptagiri_mcp.loader <xlsx> --firestore --version-id <id> [--publish] 
 |------|--------|--------|--------------------|
 | 2026-12-03 | Ticket scaffolded via /new-feature | Purna | 775ad16 |
 | 2026-12-03 | Groomed: design, grill decisions, Implementation Plan | Purna | — |
+| 2026-12-03 | Task 2: unregistered signed-in users | Purna | this commit |
 
 ---
 
