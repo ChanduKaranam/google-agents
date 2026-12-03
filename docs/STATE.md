@@ -4,9 +4,9 @@ feature: timetable-mcp-deploy
 branch: feature/timetable-mcp-deploy
 developer: Purna Chandra Rao
 timestamp: 2026-12-03
-status: SCAFFOLDED
-last_action: Ticket scaffolded via /new-feature (lead, auto-approved). Interview decisions recorded in the ticket.
-next_action: Run /groom-ticket TICKET-001 — settle the roster source, Firestore data model, and write the Implementation Plan (Task 1 = no-code spike).
+status: GROOMED_APPROVED
+last_action: Groomed TICKET-001 (design, grill, 12-task Implementation Plan). Lead self-approved.
+next_action: Run /build-ticket timetable-mcp-deploy — Task 1 (spike, ops) first; needs gcloud login in WSL.
 files_in_progress: []
 blockers: []
 ---
