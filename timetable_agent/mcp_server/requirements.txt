@@ -1,4 +1,5 @@
 mcp==2.3.0
+google-cloud-firestore==2.34.2
 # Used to build the database from Excel and to run the tests.
 openpyxl==3.1.5
 pytest==9.2.0

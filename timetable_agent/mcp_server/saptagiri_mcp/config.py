@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 class Settings:
     data_backend: str = "sqlite"
     sqlite_path: str = str(ROOT / "data" / "timetable.db")
+    firestore_project: str = ""         # empty: taken from the credentials
+    firestore_database: str = "timetable-agent"
     auth_mode: str = "dev"              # dev | google | none (host must be private)
     dev_user_email: str = ""
     google_client_id: str = ""

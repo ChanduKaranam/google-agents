@@ -75,7 +75,8 @@ who they are. The app checks nobody, so host it only as a private service.
 
 | Name | Default |
 |---|---|
-| `DATA_BACKEND` | `sqlite` |
+| `DATA_BACKEND` | `sqlite`, or `firestore` (version 2, schema in `../FIRESTORE_SCHEMA.md`; no sign-in accounts yet) |
+| `FIRESTORE_PROJECT`, `FIRESTORE_DATABASE` | from the credentials, `timetable-agent` |
 | `SQLITE_PATH` | `data/timetable.db` |
 | `AUTH_MODE` | `dev` (loopback only), `google`, or `none` (pilot: no sign-in; use only behind a private host such as Cloud Run IAM) |
 | `DEV_USER_EMAIL` | empty, so every call is refused |
