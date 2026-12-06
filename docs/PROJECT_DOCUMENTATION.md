@@ -107,6 +107,7 @@ Student ──► ExamMitra agent (GE, no-code; root + 3 subagents)
 | Doc | Contents |
 |---|---|
 | `PROJECT_DOCUMENTATION.md` | **This file** — the end-to-end story |
+| `STEP_BY_STEP.md` | Plain walkthrough: what was created at each of the 28 steps |
 | `MCP_SERVER_GUIDE.md` | How to create/build/deploy an MCP server (reusable playbook + 7 gotchas) |
 | `MCP_BUILD_REFERENCE.md` | All-tables reference: stack, files, tools, build log, problems fixed |
 | `MCP_QA_AND_STATUS.md` | Q&A, done/remaining, connection-establishment tables |
