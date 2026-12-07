@@ -2,7 +2,7 @@
 from .config import Settings
 from .repository.base import TimetableRepository
 
-DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
 
 class Denied(Exception):
@@ -17,8 +17,8 @@ def normal_batch(batch):
     if not batch:
         return None
     value = batch.replace(" ", "").upper()
-    if value not in ("B1", "B2"):
-        raise BadRequest("Lab batch must be B1 or B2.")
+    if value not in ("B1", "B2", "B3"):
+        raise BadRequest("Lab batch must be B1, B2 or B3.")
     return value
 
 
@@ -31,7 +31,7 @@ def normal_day(day):
         return None
     matches = [d for d in DAYS if len(day.strip()) >= 3 and d.lower().startswith(day.strip().lower())]
     if not matches:
-        raise BadRequest("Day must be Monday to Friday.")
+        raise BadRequest("Day must be Monday to Saturday.")
     return matches[0]
 
 
@@ -77,14 +77,16 @@ class TimetableService:
 
     @staticmethod
     def _for_batch(slots, batch):
-        """Keep only one batch's faculty and room on lab slots."""
+        """Drop other batches' sessions; keep only this batch's faculty and room."""
         if not batch:
             return slots
         out = []
         for s in slots:
+            if s.get("batch") not in (None, batch):
+                continue
             s = dict(s)
             if s["room_b1"] or s["room_b2"]:
-                s["room"] = s["room_b1"] if batch == "B1" else s["room_b2"]
+                s["room"] = s.get(f"room_{batch.lower()}")
                 s["room_b1"] = s["room_b2"] = None
             s["faculty"] = [f for f in s["faculty"] if f["batch"] in ("", batch)]
             out.append(s)
@@ -107,9 +109,9 @@ class TimetableService:
             return self._reply(section=u["section"], batch=u["batch"], classes=self._public(slots))
         if u["role"] == "faculty" and u["faculty_id"]:
             return self._reply(faculty=u["faculty_name"], classes=self._public(self._taught(u["faculty_id"], day)),
-                               note="First-year classes only.")
+                               note="Does not include every year's classes.")
         if u["role"] == "guest":
-            raise BadRequest("There is no sign-in. Ask the user for their section and lab batch (B1 or B2), "
+            raise BadRequest("There is no sign-in. Ask the user for their section and lab batch (B1, B2 or B3), "
                              "then use get_section_timetable. For faculty, ask their faculty name and use "
                              "get_faculty_timetable.")
         raise BadRequest("This account has no personal timetable. Ask for a section or faculty member.")
@@ -148,7 +150,7 @@ class TimetableService:
         self._check_faculty(u, matches[0]["faculty_id"])
         return self._reply(faculty=matches[0]["name"],
                            classes=self._public(self._taught(matches[0]["faculty_id"], day)),
-                           note="First-year classes only. Does not show whether this person is free.")
+                           note="Does not include every year's classes. Does not show whether this person is free.")
 
     def class_details(self, email, subject, section=None, batch=None):
         u, batch = self.user(email), normal_batch(batch)

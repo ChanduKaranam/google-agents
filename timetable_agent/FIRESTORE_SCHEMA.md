@@ -58,7 +58,7 @@ publishLog/{logId}                          history of publishing and rollback
 | Time of day | 24-hour text | `13:45` |
 | Date | Text | `2026-09-07` |
 | Date and time | Firestore timestamp | |
-| Lab batch | `B1`, `B2`, or empty for the whole section | `B1` |
+| Lab batch | `B1`, `B2`, `B3`, or empty for the whole section | `B1` |
 
 ## 4. Shared master data
 
@@ -201,6 +201,7 @@ Each entry in `classes`:
 | `periods` | list of numbers | A lab block is one entry with two periods |
 | `start`, `end` | time | |
 | `subjectId` | subject ID | |
+| `batch` | text, optional | Set only when one batch alone attends this class, such as when batches have different labs |
 | `rooms` | list of `{batch, roomId}` | One entry for the whole section, or one for each batch |
 
 ```json

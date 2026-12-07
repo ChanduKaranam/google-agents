@@ -18,14 +18,14 @@ from .repository import create_repository
 from .service import BadRequest, Denied, TimetableService
 
 INSTRUCTIONS = (
-    "Read-only first-year timetable for Sapthagiri NPS University. Answer only from tool results. "
+    "Read-only timetable for Sapthagiri NPS University. Answer only from tool results. "
     "Use get_my_timetable for 'my' questions. If a result is ambiguous, ask the user. "
-    "The data covers first-year classes only, so never state that a person or room is free.")
+    "The data does not cover every year, so never state that a person or room is free.")
 
 
 NO_SIGN_IN = (
     " There is no sign-in, so you do not know who the user is. For 'my' questions ask for their section "
-    "and lab batch (B1 or B2), or their faculty name, and reuse the answer for the rest of the conversation.")
+    "and lab batch (B1, B2 or B3), or their faculty name, and reuse the answer for the rest of the conversation.")
 
 # Plain JSON with no session: any instance can answer any request, and no connection is held open.
 HTTP_OPTIONS = {"json_response": True, "stateless_http": True}
@@ -80,24 +80,24 @@ def create_server(settings: Settings | None = None, repository=None, verifier=No
 
     @server.tool(annotations=read_only)
     def get_my_timetable(day: str | None = None) -> dict:
-        """The signed-in student's or faculty member's own timetable. day: Monday-Friday, optional."""
+        """The signed-in student's or faculty member's own timetable. day: Monday-Saturday, optional."""
         return run("get_my_timetable", service.my_timetable, day=day)
 
     @server.tool(annotations=read_only)
     def get_section_timetable(section: str, day: str | None = None, batch: str | None = None) -> dict:
-        """Timetable of a section such as 1CSE01. day is optional. batch (B1 or B2) keeps only
-        that lab batch's room and faculty."""
+        """Timetable of a section such as 1CSE01 or 3ECE01. day is optional. batch (B1, B2 or B3) keeps
+        only that lab batch's classes, room and faculty."""
         return run("get_section_timetable", service.section_timetable, section=section, day=day, batch=batch)
 
     @server.tool(annotations=read_only)
     def get_faculty_timetable(faculty_name: str, day: str | None = None) -> dict:
-        """First-year classes of a faculty member, found by name. day is optional."""
+        """Classes of a faculty member, found by name. day is optional."""
         return run("get_faculty_timetable", service.faculty_timetable, faculty_name=faculty_name, day=day)
 
     @server.tool(annotations=read_only)
     def get_class_details(subject: str, section: str | None = None, batch: str | None = None) -> dict:
         """When, where and with whom a subject or lab is taught. subject: code (PSC, PSCL) or name.
-        section defaults to the signed-in student's section. batch: B1 or B2, optional."""
+        section defaults to the signed-in student's section. batch: B1, B2 or B3, optional."""
         return run("get_class_details", service.class_details, subject=subject, section=section, batch=batch)
 
     @server.tool(annotations=read_only)

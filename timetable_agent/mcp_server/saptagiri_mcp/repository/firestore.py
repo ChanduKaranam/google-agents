@@ -49,12 +49,17 @@ class FirestoreRepository(TimetableRepository):
         times = {p["no"]: p for p in data["periodGrids"][section["periodGridId"]]["periods"]}
         for block in section.get("classes", []):
             rooms = block.get("rooms", [])
+            only = block.get("batch")  # set when just one batch attends this session
             by_batch = {r["batch"]: r["roomId"] for r in rooms if r["batch"]}
             room = "/".join(r["roomId"] for r in rooms if not r["batch"]) or None
-            teachers = sorted((t for t in section.get("teaching", []) if t["subjectId"] == block["subjectId"]),
+            if only:
+                room, by_batch = "/".join(r["roomId"] for r in rooms) or None, {}
+            teachers = sorted((t for t in section.get("teaching", []) if t["subjectId"] == block["subjectId"]
+                               and (not only or t.get("batch", "") in ("", only))),
                               key=lambda t: t.get("batch", ""))
             for number in block["periods"]:
                 yield {"section": code, "day": DAYS[block["day"]],
+                       **({"batch": only} if only else {}),
                        "start_time": times[number]["start"], "end_time": times[number]["end"],
                        "subject": block["subjectId"],
                        "subject_name": data["subjects"].get(block["subjectId"], {}).get("name"),
