@@ -1,4 +1,4 @@
-"""Firestore adapter. Layout: ../../../FIRESTORE_SCHEMA.md.
+"""Firestore adapter. Layout: ../../../docs/firestore_schema.md.
 
 Reads only: meta/published, the published term's name, and documents under that version.
 """

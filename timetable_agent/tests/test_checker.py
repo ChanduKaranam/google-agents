@@ -1,5 +1,5 @@
 """Timetable checker (TB-02). All names, rooms and sections are made up."""
-from checker import check
+from builder.checker import check
 
 SUBJECTS = {"MAT": "theory", "PHY": "theory", "MATL": "lab", "LIB": "activity"}
 TIMES = {1: ("08:30", "09:30"), 2: ("09:30", "10:30"), 3: ("10:45", "11:45")}
