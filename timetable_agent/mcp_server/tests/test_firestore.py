@@ -1,5 +1,5 @@
 """The Firestore adapter, against an in-memory stand-in. No cloud, no network, made-up data.
-Document shapes follow ../../FIRESTORE_SCHEMA.md."""
+Document shapes follow ../../docs/firestore_schema.md."""
 import copy
 import json
 

@@ -116,7 +116,7 @@ Each ticket starts with a failing test.
 | Ticket | Task | What it does | Done when | Status |
 |--------|------|--------------|-----------|--------|
 | TB-01 | Data format | Fixes what we collect: faculty, limits, sections, subjects, hours, rooms, labs, who teaches what | Sample files fit it | Done: [data format](timetable-data-format.md) |
-| TB-02 | Clash and rule checker | Finds teacher, section and room clashes, limit breaks, missing hours | Finds the known clashes in today's timetables | Done: `timetable_agent/checker.py` |
+| TB-02 | Clash and rule checker | Finds teacher, section and room clashes, limit breaks, missing hours | Finds the known clashes in today's timetables | Done: `timetable_agent/builder/checker.py` |
 | TB-03 | GE screen test | Tries the coloured grid and buttons in the trial project | We know which screen method works | To do |
 
 ### Phase 2: Data in
