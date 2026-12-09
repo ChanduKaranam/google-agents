@@ -234,7 +234,24 @@ The program finds the doubts and the agent asks them. No model or cloud is neede
 - Library, sports and the class advisor meeting get no room.
 - The department match needs room departments spelled like the programmes (the real rooms use AIDS, AIML, CSE, DAS, ECE, EEE).
 - A room with blank seats is taken to fit, and a note is raised.
-| TB-09 | Fix suggestions | Offers ranked options when something cannot be placed | A "teacher at daily limit, others busy" case gives valid options | To do |
+| TB-09 | Fix suggestions | Offers ranked options when something cannot be placed | A "teacher at daily limit, others busy" case gives valid options | Done |
+
+#### TB-09 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-09a | `fix_moves.py` | Candidates that move things: place the stuck subject first and re-place another subject around it (with or without changing its teacher), or move one class to a time when a room is free |
+| TB-09b | `fix_limits.py` | The smallest raise of a daily or weekly limit that makes the subject fit, as an exact number; and the "what is missing" statement when nothing works |
+| TB-09c | `fix_options.py` | `suggest` checks every candidate on a copy (clash checker and limits), marks whether it asks first (changes a teacher, raises a limit, touches an approved section), ranks and keeps up to 3; `apply_option` and `auto_fix` (only options that ask nothing) |
+
+**TB-09 result on the real labs (made-up theory subjects and teachers, 48 sections):** the one leftover with 12 teachers a subject got 3 valid moves that ask nothing, and `auto_fix` fixed it; with 8 teachers a subject the options are mostly limit raises, which ask first; with 30 classrooms for 48 sections, 9 of the first 10 room problems got options.
+
+**TB-09 known limits:**
+- Labs are not moved; an unplaced lab only gets a statement of what it needs.
+- The room fix moves the class to another time; swapping rooms between two classes is not built.
+- Slow with many problems: about 0.4 s a problem when teachers are plenty, about 2 s when they are short.
+- A moved class may get a different room from the section's usual one.
+- One move or swap at most; longer chains are not tried.
 
 ### Phase 4: The agent
 | Ticket | Task | What it does | Done when | Status |

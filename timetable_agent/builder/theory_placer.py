@@ -126,10 +126,20 @@ def types_and_limits(data):
     return types, limits
 
 
-def place_theory(data, sections=None, fixed=None):
-    """Place the theory and activity classes; see the module text."""
+def place_theory(data, sections=None, fixed=None, only=None, avoid=None):
+    """Place the theory and activity classes; see the module text.
+
+    `only` ({(section, subject)}) places just those subjects; `avoid` ({(section, subject): {teacher}}) takes teachers
+    out of a subject's choices. Both are for the fix suggestions (TB-09).
+    """
     fixed = copy.deepcopy(fixed or {})
     groups, model_problems = build_theory_groups(data, sections)
+    if only is not None:
+        groups = [g for g in groups if (g["section"], g["subject"]) in only]
+        model_problems = [p for p in model_problems if (p["section"], p["subject"]) in only]
+    for g in groups:
+        out_of = (avoid or {}).get((g["section"], g["subject"]), ())
+        g["teachers"] = [t for t in g["teachers"] if t not in out_of]
     state = _State(data, fixed)
     years = {}
     for row in data.get("time_grid", []):
