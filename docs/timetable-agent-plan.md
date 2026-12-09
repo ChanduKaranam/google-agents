@@ -199,7 +199,23 @@ The program finds the doubts and the agent asks them. No model or cloud is neede
 - Lab subjects are tied to labs by short name, so blank subject short names must be filled in first.
 - Rooms shared by two labs are not yet understood; the reason for some unplaced batches was not checked.
 - Only the clash checker rules (TT-01 to TT-12) are applied; preferred rules wait for TB-07 to TB-09.
-| TB-07 | Theory placement | Fills theory around labs, teachers free and within limits | One programme, all hours placed | To do |
+| TB-07 | Theory placement | Fills theory around labs, teachers free and within limits | One programme, all hours placed | Done |
+
+#### TB-07 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-07a | `theory_model.py` | `build_theory_groups` makes one group for each theory or activity subject of a section: sessions, block size, eligible teachers and their weekly and daily limits; unmatched subjects come back as problems |
+| TB-07b | `theory_placer.py` | `place_theory(data, sections, fixed)` gives each subject one teacher for the week (most spare hours first) and a block for every session, on different days when possible; English-type blocks are consecutive periods with no break |
+| TB-07c | `theory_placer.py` | A subject is placed whole or not at all; each unplaced subject has a reason code (no teacher, teacher limit, no space, teacher busy, teacher over daily limit), a reason and counts; the labs from TB-06 are passed as `fixed` and the clash checker runs over the result |
+
+**TB-07 result on the real labs (made-up theory subjects and teachers, 48 sections):** with 12 teachers for each subject, 1 of about 290 subjects was left unplaced (all teachers busy at the section's few free periods); with 8 or fewer teachers the weekly hours run out first, which the reasons show. 0 clashes, 0.05 s.
+
+**TB-07 known limits:**
+- One greedy pass; no repair that moves placed classes. The one leftover above would probably be fixed by a move, so the repair pass is first in line if real data leaves subjects unplaced.
+- Rooms are left empty (TB-08). Activities are not pushed late in the day (TB-09).
+- The `unavailable` column is ignored; only weekly theory hours and the daily limit limit a teacher.
+- One teacher for a section's subject all week; two teachers sharing a subject in one section is not supported.
 | TB-08 | Teachers and rooms | Shows teachers and gives rooms | No must rule broken | To do |
 | TB-09 | Fix suggestions | Offers ranked options when something cannot be placed | A "teacher at daily limit, others busy" case gives valid options | To do |
 
