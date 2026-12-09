@@ -22,6 +22,8 @@ The coordinator may upload their own files or type the details. The agent conver
 | Lab subjects (codes) | Yes, if any | MATL |
 | Theory hours a week (the teacher's limit) | Yes | 9 |
 | Lab hours a week (the teacher's limit) | Yes | 6 |
+| Group inside a department, such as KANNADA | No | KANNADA |
+| Total hours in the file (kept so theory + lab can be checked) | No | 15 |
 | Maximum hours a day | No (not in the files received) | 4 |
 | Unavailable day and time | No | Fri after 1:45 |
 

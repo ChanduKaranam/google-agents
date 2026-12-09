@@ -122,8 +122,45 @@ Each ticket starts with a failing test.
 ### Phase 2: Data in
 | Ticket | Task | What it does | Done when | Status |
 |--------|------|--------------|-----------|--------|
-| TB-04 | File reader | Reads Excel, PDF or typed text | Sample files are read correctly | To do |
+| TB-04 | File reader and converter | Turns any input (Excel, PDF, typed text, image) into our data format; see the sub-tickets below | Sample files give the expected rows; nothing is accepted without the checks and the coordinator's confirmation | Done |
 | TB-05 | Data check and doubts | Lists gaps, hour shortages, same-name teachers, and asks | Catches the known errors in the sample data | To do |
+
+#### TB-04 sub-tickets
+Every input ends in our data format. The program checks every route's output, and the coordinator confirms. The AI proposes and never grades its own work. Conversion happens once per term, so spending tokens there is fine; chat and approvals stay cheap.
+
+How the agent decides the route:
+- File matches our template or a known layout: the program reads it, with no AI.
+- New or messy Excel layout, PDF, typed text or image: the AI converts it, citing the source cell for each value; the program checks the cited cell, row counts, formats and totals.
+- A program route that leaves problems sends only those rows to the AI.
+- Every route ends in the same checks and the coordinator's confirmation. If the checks fail badly, the agent asks for a better file (last resort).
+
+| Sub-ticket | File (in `timetable_agent/builder/`) | What it builds | Model needed |
+|------------|------|----------------|--------------|
+| TB-04a | `data_format.py` | Our format as code: row shapes for Faculty, Sections, Subjects, Rooms and Labs, with the "needed" columns | No |
+| TB-04b | `row_verifier.py` | Checks any route's output: number formats, subject-code shape, theory plus lab equals total, duplicate IDs; the problems list (sheet, row, reason) | No |
+| TB-04c | `file_profiler.py`, `cell_dump.py` | Describes a file (type, match with the template and known layouts); dumps every cell with its address | No |
+| TB-04d | `converted_file_writer.py` | Writes the converted Excel in our format, doubtful cells coloured, with a note column | No |
+| TB-04e | `template_reader.py`, `known_layout_reader.py` | Program-only reading of our template and today's faculty, subject, room and lab sheets (`9hours`, `-`, codes with `/`, group rows) | No |
+| TB-04f | `correction_loop.py` | Applies the coordinator's corrections, re-checks only the changed rows, accepts a re-uploaded converted file | No |
+| TB-04k | `combine_inputs.py` | Combines the results of many files: one file may hold several kinds of data and several files may hold one kind, and they can arrive in any order and on different days. Every row keeps its source (file, sheet, row). The same item in two files with different values is a conflict the coordinator settles (never silent). Keeps a checklist of what is still missing, for example "Faculty and subjects received; rooms and labs missing". | No |
+| TB-04g | `ai_conversion.py` | AI conversion with cited source cells, chunking for long sheets, grounding checks, a second pass only for failed rows | Yes |
+| TB-04h | `input_router.py` | The routing rules above, including escalation | Yes (agent) |
+| TB-04i | `text_input_reader.py` | PDF with text, and typed text | Yes |
+| TB-04j | `image_reader.py` | Images and scans: the AI marks unsure cells; the program checks totals and counts; shown beside the picture | Yes |
+
+Order: 04a to 04f and 04k first (no AI, no cloud), then 04g to 04j (model, wired into the agent in TB-10), then a final check on the real files: 134 faculty rows, 72 subjects, 102 classrooms, 22 labs, and the 10 yellow faculty rows flagged. Tests use made-up files only.
+
+**TB-04 result on the real files (read with no AI call):** 135 faculty rows (134 plus the duplicate teacher that TB-05 finds), 72 subjects, 102 rooms (65 class rooms and 37 lab-only rooms) and 22 labs. The faculty file gives 23 problems, 7 of them the Physics hour mismatches.
+
+**TB-04 known limits** (the first four move to later tickets):
+- The Civil sheet gives hours in brackets after each subject code, and 3 teachers' bracket hours do not add up to their theory hours. The reader drops the brackets, so this is not caught yet. TB-05.
+- A very long sheet goes to the AI in one prompt (no chunking). TB-10.
+- The three AI readers (`ai_conversion.py`, `text_input_reader.py`, `image_reader.py`) have only run against a pretend model. The prompts need a first run on real Gemini. TB-10.
+- None of the functions is a tool the agent can call yet. TB-10.
+- PDFs are read by the picture reader, not as text, because the text library is not in the requirements.
+- A lab's days and times are not kept: its rooms are treated as allowed at any time, and `A922/A905` is read as two rooms.
+- The 37 lab-only rooms are in the labs' room lists but have no `rooms` row (no department or seats).
+- Blank because the files never give them: subject semester, short name and block size; lab batch limit; programme of the 4 P-cycle labs. They are asked, or filled with `defaults`.
 
 ### Phase 3: Scheduling
 | Ticket | Task | What it does | Done when | Status |
