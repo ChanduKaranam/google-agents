@@ -135,6 +135,33 @@ def auto_fix_all(tool_context: ToolContext) -> dict:
     return tools.auto_fix_all(tool_context.state)
 
 
+def show_grid(section: str, tool_context: ToolContext) -> dict:
+    """One section's week as a grid: `text` is a table to show the coordinator, `grid` is the same as data with colours."""
+    return tools.show_grid(tool_context.state, section)
+
+
+def approve_sections(tool_context: ToolContext, sections: list[str] | None = None) -> dict:
+    """Stage 3: approve sections one by one (all when `sections` is empty). A section with a problem is refused with the reason."""
+    return tools.approve_sections(tool_context.state, sections)
+
+
+def unapprove_sections(sections: list[str], tool_context: ToolContext) -> dict:
+    """Stage 3: take the approval back from sections."""
+    return tools.unapprove_sections(tool_context.state, sections)
+
+
+def move_class(section: str, subject: str, from_day: str, from_start: str, to_day: str, to_start: str, confirmed: bool,
+               tool_context: ToolContext) -> dict:
+    """Stage 3: move one class, for example MAT of 1CSE01 from Mon 08:30 to Tue 10:45 (times as HH:MM). Set `confirmed` true only after
+    the coordinator said yes, when the section is approved."""
+    return tools.move_class(tool_context.state, section, subject, from_day, from_start, to_day, to_start, confirmed)
+
+
+def redo_sections(sections: list[str], confirmed: bool, tool_context: ToolContext) -> dict:
+    """Stage 3: place the named sections again; the others stay as they are. `confirmed` as for move_class."""
+    return tools.redo_sections(tool_context.state, sections, confirmed)
+
+
 def finish(tool_context: ToolContext) -> dict:
     """Stage 4: make the reports and publish."""
     return tools.finish(tool_context.state)
@@ -151,7 +178,10 @@ Rules:
 - Never invent data, hours, names or results. Say only what a tool returned. If a tool says no, tell the coordinator why.
 - Uploaded files: call read_file with the file's name. Then show what was read and what is missing.
 - Ask the doubts a few at a time, in the tool's order, and apply the coordinator's answer with answer_doubt.
-- Call approve_stage only when the coordinator says to approve or move on.
+- Call approve_stage only when the coordinator says to approve or move on. Stage 3 also needs every section approved: show a
+  section with show_grid (use its `text`), and call approve_sections only for the sections the coordinator approves.
+- To change one class use move_class, to place sections again use redo_sections. Both on an approved section need the coordinator's
+  clear yes first, and the section then needs approving again. After a redo, tell the coordinator which other sections share teachers.
 - For each thing that could not be placed, give its reason in plain words, then the options from suggest_fixes, best first.
   A fix that asks first (it changes a teacher, raises a limit, or touches an approved section) needs the coordinator's clear
   yes before you call apply_fix with confirmed true.
@@ -166,7 +196,8 @@ def build_agent(model=None) -> Agent:
         description="Guides a coordinator through building a university timetable, stage by stage.",
         instruction=INSTRUCTION,
         tools=[status, read_file, show_data, resolve_conflict, answer_doubt, approve_stage, go_back, place_labs, place_theory, assign_rooms,
-               teacher_table, list_problems, suggest_fixes, apply_fix, auto_fix_all, finish],
+               teacher_table, list_problems, suggest_fixes, apply_fix, auto_fix_all, show_grid, approve_sections, unapprove_sections, move_class,
+               redo_sections, finish],
         generate_content_config=types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)),
     )
 

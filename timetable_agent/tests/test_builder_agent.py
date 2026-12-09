@@ -12,7 +12,8 @@ from builder.converted_file_writer import write_converted_file  # noqa: E402
 from test_builder_tools import NoAI, full_data  # noqa: E402
 
 EXPECTED = {"status", "read_file", "show_data", "resolve_conflict", "answer_doubt", "approve_stage", "go_back", "place_labs", "place_theory",
-            "assign_rooms", "teacher_table", "list_problems", "suggest_fixes", "apply_fix", "auto_fix_all", "finish"}
+            "assign_rooms", "teacher_table", "list_problems", "suggest_fixes", "apply_fix", "auto_fix_all", "finish", "show_grid", "approve_sections",
+            "unapprove_sections", "move_class", "redo_sections"}
 
 
 class Context:
@@ -99,7 +100,8 @@ def test_a_full_run_through_the_agent_tools(workbook, monkeypatch):
     assert agent_module.place_labs(context)["ok"] and agent_module.place_theory(context)["unplaced"] == 0
     assert agent_module.approve_stage(context)["ok"]
     assert agent_module.assign_rooms(context)["ok"] and agent_module.approve_stage(context)["ok"]
-    assert agent_module.list_problems(context)["unplaced"] == [] and agent_module.approve_stage(context)["ok"]
+    assert agent_module.list_problems(context)["unplaced"] == [] and agent_module.approve_stage(context)["ok"] is False  # sections first
+    assert agent_module.show_grid("1CSE01", context)["ok"] and agent_module.approve_sections(context)["ok"] and agent_module.approve_stage(context)["ok"]
     assert agent_module.status(context)["stage"] == 4 and agent_module.finish(context)["ok"] is False
 
 

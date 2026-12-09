@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from builder.builder_tools import (answer_doubt, apply_fix, approve_stage, assign_rooms, auto_fix_all, finish, go_back, list_problems,
+from builder.builder_tools import (answer_doubt, apply_fix, approve_sections, approve_stage, assign_rooms, auto_fix_all, finish, go_back, list_problems, move_class, redo_sections, show_grid, unapprove_sections,
                                    load_progress, new_state, place_labs, place_theory, read_file, resolve_conflict, save_progress,
                                    show_data, status, suggest_fixes, teacher_table)
 from builder.converted_file_writer import write_converted_file
@@ -57,7 +57,7 @@ def loaded(book, data=None):
 
 def to_stage(state, stage):
     steps = [lambda: approve_stage(state), lambda: (place_labs(state), place_theory(state), approve_stage(state)),
-             lambda: (assign_rooms(state), approve_stage(state)), lambda: approve_stage(state)]
+             lambda: (assign_rooms(state), approve_stage(state)), lambda: (approve_sections(state), approve_stage(state))]
     for step in steps[:stage]:
         step()
     return state
@@ -190,7 +190,7 @@ def test_stages_must_be_approved_in_order_to_reach_stage_3_and_4(book):
     state = to_stage(loaded(book), 3)
     assert status(state)["stage"] == 3
     assert list_problems(state) == {"ok": True, "unplaced": [], "problems": [], "flags": []}
-    assert approve_stage(state)["ok"] and status(state)["stage"] == 4
+    assert approve_sections(state)["ok"] and approve_stage(state)["ok"] and status(state)["stage"] == 4
 
 
 # --- stage 3: problems and fixes -------------------------------------------------------------------------------------------
@@ -227,7 +227,7 @@ def test_a_fix_that_asks_first_is_not_applied_without_a_yes(book):
     refused = apply_fix(state, 1, option["number"])
     assert refused["ok"] is False and "yes" in refused["error"] and state["timetable"] == before
     done = apply_fix(state, 1, option["number"], confirmed=True)
-    assert done["ok"] and list_problems(state)["unplaced"] == [] and approve_stage(state)["ok"]
+    assert done["ok"] and list_problems(state)["unplaced"] == [] and approve_sections(state)["ok"] and approve_stage(state)["ok"]
 
 
 def test_applying_a_limit_raise_changes_the_data_the_next_steps_use(book):
@@ -322,3 +322,154 @@ def test_placing_again_gives_the_same_timetable_not_a_stack_of_copies(book):
     place_labs(state)
     place_theory(state)
     assert state["timetable"] == first
+
+
+# --- the grid, approving single sections, changing and redoing (TB-11) ------------------------------------------------
+
+def at_stage_3(book, sections=2):
+    data = full_data(sections)
+    for f in data["faculty"][-2:]:
+        f["lab_hours"] = 4 * sections  # labs need 2 batches x 2 periods for each section
+    state = to_stage(loaded(book, data), 3)
+    assert status(state)["stage"] == 3
+    return state
+
+
+def test_a_grid_and_its_text_are_shown_for_a_section(book):
+    state = at_stage_3(book)
+    shown = show_grid(state, "1CSE01")
+    assert shown["ok"] and shown["grid"]["section"] == "1CSE01" and shown["text"].startswith("| Period")
+    assert show_grid(state, "nope")["ok"] is False
+
+
+def test_the_grid_is_refused_before_there_is_a_timetable(book):
+    assert show_grid(loaded(book), "1CSE01")["ok"] is False
+
+
+def test_sections_are_approved_one_at_a_time_and_only_at_stage_3(book):
+    state = to_stage(loaded(book), 2)
+    assert approve_sections(state, ["1CSE01"])["ok"] is False
+    state = at_stage_3(book)
+    result = approve_sections(state, ["1CSE01"])
+    assert result["ok"] and result["approved"] == ["1CSE01"] and state["approved_sections"] == ["1CSE01"]
+    assert approve_stage(state)["ok"] is False and "1CSE02" in approve_stage(state)["message"]
+    assert approve_sections(state, ["1CSE02"])["ok"] and approve_stage(state)["ok"]
+
+
+def test_approving_without_a_list_approves_every_section_that_can_be_approved(book):
+    state = at_stage_3(book)
+    assert approve_sections(state)["approved"] == ["1CSE01", "1CSE02"]
+
+
+def test_a_section_with_something_unplaced_cannot_be_approved(book):
+    state = stuck(book)
+    result = approve_sections(state, ["1CSE03"])
+    assert result["ok"] is False and "1CSE03" in result["refused"] and state["approved_sections"] == []
+    assert approve_sections(state)["approved"] == ["1CSE01", "1CSE02"]
+
+
+def test_an_unknown_section_is_refused_and_the_rest_are_still_approved(book):
+    state = at_stage_3(book)
+    result = approve_sections(state, ["1CSE01", "nope"])
+    assert result["ok"] and result["approved"] == ["1CSE01"] and "nope" in result["refused"]
+
+
+def test_a_section_can_be_unapproved(book):
+    state = at_stage_3(book)
+    approve_sections(state)
+    assert unapprove_sections(state, ["1CSE01"])["ok"] and state["approved_sections"] == ["1CSE02"]
+    assert approve_stage(state)["ok"] is False
+
+
+def free_period(state, section):
+    busy = {(c["day"], p) for c in state["timetable"][section]["classes"] for p in c["periods"]}
+    starts = {1: "08:30", 3: "10:45", 5: "13:45"}
+    return next((day, starts[p]) for day in ("Mon", "Tue", "Wed", "Thu", "Fri") for p in (1, 3, 5) if (day, p) not in busy)
+
+
+def a_mat(state, section):
+    return next(c for c in state["timetable"][section]["classes"] if c["subjectId"] == "MAT")
+
+
+def test_a_class_is_moved_and_the_grid_shows_it(book):
+    state = at_stage_3(book)
+    c, (day, start) = a_mat(state, "1CSE01"), free_period(state, "1CSE01")
+    result = move_class(state, "1CSE01", "MAT", c["day"], c["start"], day, start)
+    assert result["ok"] and result["applied"].startswith("move MAT")
+    assert any(x["subjectId"] == "MAT" and (x["day"], x["start"]) == (day, start) for x in state["timetable"]["1CSE01"]["classes"])
+
+
+def test_a_move_that_breaks_a_rule_changes_nothing(book):
+    state = at_stage_3(book)
+    before = copy.deepcopy(state["timetable"])
+    c, other = a_mat(state, "1CSE01"), next(x for x in state["timetable"]["1CSE01"]["classes"] if x["subjectId"] == "PHY")
+    result = move_class(state, "1CSE01", "MAT", c["day"], c["start"], other["day"], other["start"])
+    assert result["ok"] is False and state["timetable"] == before
+
+
+def test_moving_a_class_of_an_approved_section_needs_a_yes_and_then_the_section_must_be_approved_again(book):
+    state = at_stage_3(book)
+    approve_sections(state)
+    c, (day, start) = a_mat(state, "1CSE01"), free_period(state, "1CSE01")
+    before = copy.deepcopy(state["timetable"])
+    refused = move_class(state, "1CSE01", "MAT", c["day"], c["start"], day, start)
+    assert refused["ok"] is False and "yes" in refused["error"] and state["timetable"] == before
+    done = move_class(state, "1CSE01", "MAT", c["day"], c["start"], day, start, confirmed=True)
+    assert done["ok"] and state["approved_sections"] == ["1CSE02"]
+
+
+def test_moving_and_redoing_belong_to_stage_3(book):
+    state = to_stage(loaded(book), 2)
+    assert move_class(state, "1CSE01", "MAT", "Mon", "08:30", "Tue", "08:30")["ok"] is False
+    assert redo_sections(state, ["1CSE01"])["ok"] is False
+
+
+def test_a_section_is_redone_and_the_others_stay_as_they_were(book):
+    state = at_stage_3(book, sections=3)
+    before = copy.deepcopy(state["timetable"])
+    result = redo_sections(state, ["1CSE02"])
+    assert result["ok"] and result["unplaced"] == 0 and sorted(result["affected"]) == ["1CSE01", "1CSE03"]
+    assert state["timetable"]["1CSE01"] == before["1CSE01"] and state["timetable"]["1CSE03"] == before["1CSE03"]
+
+
+def test_redoing_an_approved_section_needs_a_yes_and_unapproves_it(book):
+    state = at_stage_3(book)
+    approve_sections(state)
+    assert redo_sections(state, ["1CSE01"])["ok"] is False and state["approved_sections"] == ["1CSE01", "1CSE02"]
+    assert redo_sections(state, ["1CSE01"], confirmed=True)["ok"] and state["approved_sections"] == ["1CSE02"]
+
+
+def test_a_redo_that_cannot_place_everything_lists_what_is_unplaced(book):
+    state = stuck(book)
+    result = redo_sections(state, ["1CSE03"])
+    assert result["ok"] and result["unplaced"] >= 1 and len(state["unplaced"]) == result["unplaced"]
+
+
+def test_going_back_below_stage_3_clears_the_approved_sections(book):
+    state = at_stage_3(book)
+    approve_sections(state)
+    go_back(state, 2)
+    assert state["approved_sections"] == []
+
+
+def test_a_fix_applied_to_an_approved_section_unapproves_it(book):
+    state = stuck(book)
+    approve_sections(state)
+    option = next(o for o in suggest_fixes(state, 1)["options"] if o["kind"] == "raise_limit")
+    assert apply_fix(state, 1, option["number"], confirmed=True)["ok"]
+    assert "1CSE03" not in state["approved_sections"]
+
+
+def test_a_section_with_a_clash_cannot_be_approved(book):
+    state = at_stage_3(book)
+    state["timetable"]["1CSE01"]["classes"].append(dict(state["timetable"]["1CSE01"]["classes"][0]))  # in two places at once
+    result = approve_sections(state, ["1CSE01"])
+    assert result["ok"] is False and "clash" in result["refused"]["1CSE01"]
+
+
+def test_a_section_whose_teacher_is_over_a_limit_cannot_be_approved(book):
+    state = at_stage_3(book)
+    for f in state["data"]["faculty"]:
+        f["max_hours_per_day"] = 0
+    result = approve_sections(state)
+    assert result["ok"] is False and set(result["refused"]) == {"1CSE01", "1CSE02"} and all("limit" in r for r in result["refused"].values())

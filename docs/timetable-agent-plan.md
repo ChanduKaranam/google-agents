@@ -281,7 +281,22 @@ Rules the tools enforce: a stage opens only after `approve_stage`; stage 0 canno
 - `finish` says reports and publishing are not built (TB-12, TB-13).
 - Going back to stage 2 or 3 drops fixes applied in stage 3.
 - ADK is not in the test environment's own packages, so the agent tests are skipped there; run them with the repo `.venv` packages on `PYTHONPATH`.
-| TB-11 | Grid and approvals | Coloured grid; approve, change, redo affected sections | Next stage opens only after approval | To do |
+| TB-11 | Grid and approvals | Coloured grid; approve, change, redo affected sections | Next stage opens only after approval | Done, except the screen method (TB-03) |
+
+#### TB-11 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-11a | `grid_view.py` | `section_grid` gives one section's week as data (days across, periods down, a coloured cell for lab, theory, activity, clash or free, with teachers, rooms and batches; unplaced items listed beside it); `grid_text` gives the same as a text table for the chat |
+| TB-11b | `builder_tools.py` | `approve_sections` and `unapprove_sections` (stage 3 only; a section with something unplaced, a clash or a teacher over a limit is refused with the reason); stage 3 cannot be approved until every section is approved; going back below stage 3 clears the approvals |
+| TB-11c | `section_edit.py`, `builder_tools.py` | `move_class` moves one class to another block (theory gets a room again, a lab keeps its rooms), and `redo_sections` places named sections again with the others kept; both are checked, refused when they would clash or break a limit, and ask first on an approved section, which then needs approving again; `affected_sections` names the sections that share a teacher |
+
+**TB-11 result:** the whole flow works on made-up data through the tools and the agent: show a section's grid, approve sections one by one, move a class, redo a section, then approve stage 3.
+
+**TB-11 known limits:**
+- The screen method for the coloured grid is not decided (TB-03 was skipped). The grid is plain data with colours plus a markdown text table, so any method can show it.
+- Move and redo work in stage 3 only. Fixes applied there are lost if the coordinator goes back to stage 2 or earlier.
+- A moved lab keeps its rooms and teachers; only a clash or limit break stops it, so moving a lab into a time when its room is busy is refused rather than re-roomed.
 | TB-12 | Reports | Section, faculty, department and master timetables | Match the university's format | To do |
 
 ### Phase 5: Go live

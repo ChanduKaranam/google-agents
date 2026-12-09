@@ -22,6 +22,8 @@ from builder.image_reader import image_reader
 from builder.input_router import convert_file
 from builder.lab_placer import place_labs as _place_labs
 from builder.room_placer import place_rooms
+from builder.grid_view import grid_text, section_grid
+from builder.section_edit import affected_sections, move_class as _move_class, redo_sections as _redo_sections
 from builder.teacher_report import teacher_report
 from builder.text_input_reader import text_reader
 from builder.theory_placer import place_theory as _place_theory, types_and_limits
@@ -64,7 +66,7 @@ def _types_limits(state):
 def status(state):
     """Where the session is: stage, name, what is missing (stage 0) and what to do next."""
     out = {"stage": state["stage"], "name": STAGES[state["stage"]], "next": _NEXT[state["stage"]], "done": dict(state["done"]),
-           "unplaced": len(state["unplaced"])}
+           "unplaced": len(state["unplaced"]), "approved_sections": list(state["approved_sections"])}
     if state["stage"] == 0:
         out["missing"] = combine_inputs.checklist(state["inputs"])["missing"]
     return out
@@ -225,6 +227,7 @@ def apply_fix(state, number, option, confirmed=False):
     if chosen["asks_first"] and not confirmed:
         return _error(f"This fix needs the coordinator's yes first ({chosen['why_ask']}). Ask them, then call again with confirmed=True.")
     done = apply_option(result, chosen["id"])
+    _unapprove_changed(state, state["timetable"], done["timetable"])
     state["timetable"], state["data"] = done["timetable"], done["data"]
     state["unplaced"] = [u for u in state["unplaced"] if u is not item]
     return {"ok": True, "applied": chosen["summary"], "remaining": len(state["unplaced"]), "problems": len(done["problems"])}
@@ -237,6 +240,96 @@ def auto_fix_all(state):
     done = auto_fix(state["data"], state["timetable"], state["unplaced"], state["approved_sections"])
     state["timetable"], state["data"], state["unplaced"] = done["timetable"], done["data"], done["left"]
     return {"ok": True, "fixed": len(done["fixed"]), "left": len(done["left"])}
+
+
+# --- the grid, approving single sections, changing and redoing (stage 3) -------------------------------------------------
+
+def _unapprove_changed(state, before, after):
+    """A section whose classes changed is no longer approved."""
+    changed = {code for code in set(before) | set(after) if before.get(code, {}).get("classes") != after.get(code, {}).get("classes")}
+    state["approved_sections"] = [s for s in state["approved_sections"] if s not in changed]
+
+
+def show_grid(state, section):
+    """One section's week as a coloured grid (data for a screen) and as a text table for the chat."""
+    if state["stage"] < 1 or not state["timetable"]:
+        return _error("There is no timetable to show yet; place the labs and theory first.")
+    try:
+        grid = section_grid(state["data"], state["timetable"], section, state["unplaced"])
+    except KeyError:
+        return _error(f"there is no section {section}")
+    return {"ok": True, "grid": grid, "text": grid_text(grid)}
+
+
+def approve_sections(state, sections=None):
+    """Approve sections one by one (all when `sections` is empty). A section with something unplaced, a clash or a teacher over a limit is refused."""
+    if state["stage"] != 3:
+        return _stage_error(state, 3)
+    known = sorted(state["timetable"])
+    wanted = known if not sections else list(sections)
+    types, limits = _types_limits(state)
+    bad = {s for p in check(state["timetable"], types, limits) for s in p.get("sections", [])}
+    over = {code for code in known if any(f["faculty_id"] in {t["facultyId"] for t in state["timetable"][code]["teaching"]}
+                                          for f in list_problems(state)["flags"])}
+    open_ = {u.get("section") for u in state["unplaced"]}
+    approved, refused = [], {}
+    for code in wanted:
+        if code not in state["timetable"]:
+            refused[code] = "no such section"
+        elif code in open_:
+            refused[code] = "something is still unplaced"
+        elif code in bad:
+            refused[code] = "it has a clash"
+        elif code in over:
+            refused[code] = "a teacher is over a limit"
+        elif code not in state["approved_sections"]:
+            approved.append(code)
+    state["approved_sections"] = sorted(set(state["approved_sections"]) | set(approved))
+    return {"ok": bool(approved) or not refused, "approved": sorted(state["approved_sections"]) if not sections else [c for c in wanted if c in state["approved_sections"]],
+            "refused": refused}
+
+
+def unapprove_sections(state, sections):
+    """Take the approval back from sections."""
+    if state["stage"] != 3:
+        return _stage_error(state, 3)
+    state["approved_sections"] = [s for s in state["approved_sections"] if s not in set(sections)]
+    return {"ok": True, "approved": list(state["approved_sections"])}
+
+
+def _asks(state, result, confirmed):
+    if result["asks_first"] and not confirmed:
+        return _error(f"This change needs the coordinator's yes first ({result['why_ask']}). Ask them, then call again with confirmed=True.")
+    return None
+
+
+def move_class(state, section, subject, from_day, from_start, to_day, to_start, confirmed=False):
+    """Move one class to another time. A change to an approved section needs `confirmed=True` and takes the section's approval away."""
+    if state["stage"] != 3:
+        return _stage_error(state, 3)
+    result = _move_class(state["data"], state["timetable"], section, subject, from_day, from_start, to_day, to_start, state["approved_sections"])
+    if not result["ok"]:
+        return result
+    if (refusal := _asks(state, result, confirmed)):
+        return refusal
+    _unapprove_changed(state, state["timetable"], result["timetable"])
+    state["timetable"] = result["timetable"]
+    return {"ok": True, "applied": result["summary"], "approved": list(state["approved_sections"])}
+
+
+def redo_sections(state, sections, confirmed=False):
+    """Place the named sections again; the others stay. Redoing an approved section needs `confirmed=True` and takes its approval away."""
+    if state["stage"] != 3:
+        return _stage_error(state, 3)
+    result = _redo_sections(state["data"], state["timetable"], sections, state["approved_sections"])
+    if not result["ok"]:
+        return result
+    if (refusal := _asks(state, result, confirmed)):
+        return refusal
+    state["timetable"] = result["timetable"]
+    state["unplaced"] = [u for u in state["unplaced"] if u.get("section") not in set(sections)] + result["unplaced"]
+    state["approved_sections"] = [s for s in state["approved_sections"] if s not in set(sections)]
+    return {"ok": True, "unplaced": len(result["unplaced"]), "problems": len(result["problems"]), "affected": affected_sections(state["timetable"], sections)}
 
 
 # --- moving between stages ------------------------------------------------------------------------------------------
@@ -264,6 +357,9 @@ def approve_stage(state):
         problems = list_problems(state)
         if state["unplaced"] or problems["problems"] or problems["flags"]:
             return {"ok": False, "message": f"{len(state['unplaced'])} problems are still open."}
+        waiting = [c for c in sorted(state["timetable"]) if c not in state["approved_sections"]]
+        if waiting:
+            return {"ok": False, "message": f"These sections are not approved yet: {', '.join(waiting)}."}
     else:
         return {"ok": False, "message": "This is the last stage."}
     state["stage"] = stage + 1
@@ -276,6 +372,8 @@ def go_back(state, stage):
         return _error(f"The session is at stage {state['stage']}; it can only go back to an earlier stage.")
     if stage == 0:
         state["data"] = None
+    if stage < 3:
+        state["approved_sections"] = []
     if stage <= 1:
         state["lab_timetable"], state["theory_timetable"], state["timetable"] = {}, {}, {}
         state["unplaced"], state["done"] = [], {"labs": False, "theory": False, "rooms": False}
