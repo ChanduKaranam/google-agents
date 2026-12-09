@@ -24,6 +24,8 @@ The coordinator may upload their own files or type the details. The agent conver
 | Lab hours a week (the teacher's limit) | Yes | 6 |
 | Group inside a department, such as KANNADA | No | KANNADA |
 | Total hours in the file (kept so theory + lab can be checked) | No | 15 |
+| Hours written in brackets after each theory subject cell, as a list | No | 3, 6, 4 |
+| Hours written in brackets after each lab subject cell, as a list | No | 2, 2 |
 | Maximum hours a day | No (not in the files received) | 4 |
 | Unavailable day and time | No | Fri after 1:45 |
 

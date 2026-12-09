@@ -89,6 +89,31 @@ def test_unknown_sheet_is_an_error():
         verify("canteen", [])
 
 
+def _teacher(**more):
+    return {"faculty_id": "T001", "name": "Dr. A", "department": "Civil", "designation": "Professor",
+            "theory_subjects": ["26BEPHY103"], "theory_hours": 13, "lab_hours": 0, **more}
+
+
+def test_subject_hours_that_add_up_to_the_weekly_hours_are_fine():
+    assert verify("faculty", [_teacher(theory_subject_hours=[3, 6, 4])]) == []
+
+
+def test_subject_hours_that_do_not_add_up_are_a_problem_with_the_sum_in_the_reason():
+    problems = verify("faculty", [_teacher(theory_subject_hours=[3, 6, 2])])
+    assert [(p["kind"], p["key"]) for p in problems] == [("subject_hours_mismatch", "theory_hours")]
+    assert "add to 11" in problems[0]["reason"] and "says 13" in problems[0]["reason"]
+
+
+def test_lab_subject_hours_are_checked_against_the_lab_hours():
+    problems = verify("faculty", [_teacher(lab_hours=6, lab_subject_hours=[2, 2])])
+    assert [(p["kind"], p["key"]) for p in problems] == [("subject_hours_mismatch", "lab_hours")]
+
+
+def test_subject_hours_are_not_checked_when_there_are_none_or_the_weekly_hours_are_missing():
+    assert verify("faculty", [_teacher()]) == []
+    assert verify("faculty", [{k: v for k, v in _teacher(theory_subject_hours=[3]).items() if k != "theory_hours"}])[0]["kind"] == "missing"
+
+
 def test_a_theory_and_a_lab_may_share_a_subject_code():
     base = {"programme": "CSE", "semester": 1, "subject_code": "26BEPHY101", "name": "Maths", "short_name": "MAT",
             "periods_per_week": 3, "block_periods": 1}

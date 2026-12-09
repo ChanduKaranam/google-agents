@@ -67,6 +67,11 @@ def verify(sheet, rows):
         if sheet == "faculty" and all(_is_number(v) for v in (total, theory, lab)) and theory + lab != total:
             add(index, row, "total_mismatch", "total_hours",
                 f"theory {theory:g} + lab {lab:g} is not the total {total:g}")
+        for hours_key, subjects_key in (("theory_hours", "theory_subject_hours"), ("lab_hours", "lab_subject_hours")):
+            parts, weekly = row.get(subjects_key), row.get(hours_key)
+            if sheet == "faculty" and parts and _is_number(weekly) and all(_is_number(p) for p in parts) and sum(parts) != weekly:
+                add(index, row, "subject_hours_mismatch", hours_key,
+                    f"the subject hours add to {sum(parts):g} but {hours_key} says {weekly:g}")
         ident = tuple(row.get(key) for key in IDS.get(sheet, ()))
         if ident and not any(_blank(v) for v in ident):
             if ident in seen:

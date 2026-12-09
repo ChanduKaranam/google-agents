@@ -174,7 +174,43 @@ def test_the_heading_gives_the_cycle_and_programme_to_the_labs_below_it(make_boo
 
 def test_the_classroom_rows_are_still_read_and_the_lab_note_goes_away(make_book):
     data, notes = read_known_layout(make_book("r.xlsx", {"ROOMS": lab_sheet()}))
-    assert len(data["rooms"]) == 5 and not [n for n in notes if n["kind"] == "not_read"]
+    assert [r["room"] for r in data["rooms"] if r["type"] == "class"] == ["A901", "A903", "A1001", "A1003", "B803"]
+    assert not [n for n in notes if n["kind"] == "not_read"]
+
+
+def test_a_room_only_the_lab_grid_names_becomes_a_lab_room_without_department_or_seats(make_book):
+    rooms = read_known_layout(make_book("r.xlsx", {"ROOMS": lab_sheet()}))[0]["rooms"]
+    lab_rooms = [r for r in rooms if r["type"] == "lab"]
+    assert [r["room"] for r in lab_rooms][:3] == ["A922", "A905", "A1208"] and len(lab_rooms) == 14
+    assert lab_rooms[0] == {"room": "A922", "type": "lab", "source": {"file": "r.xlsx", "sheet": "ROOMS", "row": 9}}
+    assert len({r["room"] for r in rooms}) == len(rooms)  # each room once, even when several labs use it
+
+
+def test_a_lab_room_that_is_also_a_class_room_is_not_added_twice(make_book):
+    rows = classroom_sheet()[:6] + [["LAB ROOMS ALLOTMENT"], ["PSCL LAB"], SLOTS, ["MON", "A901,A7000"]]
+    rooms = read_known_layout(make_book("r.xlsx", {"ROOMS": rows}))[0]["rooms"]
+    assert [(r["room"], r["type"]) for r in rooms if r["room"] in ("A901", "A7000")] == [("A901", "class"), ("A7000", "lab")]
+
+
+CIVIL_HEAD = ["Sl.No", "Name of the Faculty", "Designation", "Theory (hours)", "SUBJECT HANDLED(HOURS)", None, None,
+              "Lab (hours)", "Total (hours)"]
+
+
+def test_the_hours_in_brackets_after_each_subject_are_kept_as_a_list(make_book):
+    rows = [["Department : Civil Engineering"], CIVIL_HEAD,
+            [1, "Dr. C", "Assistant Professor", 13, "26BEPHY103/26BEELY102(3)", "26BEELY103(6)", "26BEELY106(4)", 0, 13],
+            [2, "Dr. D", "Assistant Professor", 11, "26BEPHY103(6)", None, "26BEELY106(5)", 0, 11]]
+    first, second = read_known_layout(make_book("c.xlsx", {"civil": rows}))[0]["faculty"]
+    assert first["theory_subject_hours"] == [3, 6, 4] and second["theory_subject_hours"] == [6, 5]
+    assert first["theory_subjects"] == ["26BEPHY103", "26BEELY102", "26BEELY103", "26BEELY106"]
+
+
+def test_no_hours_are_kept_unless_every_subject_cell_has_one(make_book):
+    rows = [["Department : Civil Engineering"], CIVIL_HEAD,
+            [1, "Dr. C", "Assistant Professor", 13, "26BEPHY103(3)", "26BEELY103", "26BEELY106(4)", 0, 13],
+            [2, "Dr. D", "Assistant Professor", 4, "26BEPHY103(Theory)", None, None, 0, 4]]
+    first, second = read_known_layout(make_book("c.xlsx", {"civil": rows}))[0]["faculty"]
+    assert "theory_subject_hours" not in first and "theory_subject_hours" not in second
 
 
 def test_a_lab_with_no_rooms_and_a_token_that_is_not_a_room_are_noted(make_book):

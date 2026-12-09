@@ -86,3 +86,9 @@ def test_a_corrected_row_passes_the_verifier_again(tmp_path):
     sheet.cell(2, 3).value = "Mathematics"  # the coordinator fills the yellow cell
     book.save(path)
     assert verify("faculty", read_template(path)[0]["faculty"]) == []
+
+
+def test_subject_hours_survive_a_converted_file_round_trip(tmp_path):
+    row = {**FACULTY[0], "theory_hours": 13, "theory_subject_hours": [3, 6, 4]}
+    data, _ = read_template(write_converted_file(tmp_path / "out.xlsx", {"faculty": [row]}))
+    assert data["faculty"][0]["theory_subject_hours"] == [3, 6, 4]

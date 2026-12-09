@@ -11,7 +11,7 @@ from openpyxl.utils.cell import column_index_from_string as index
 
 from builder.cell_dump import by_rows, read_cells
 from builder.file_profiler import profile
-from builder.reading_helpers import codes_from, note, to_number
+from builder.reading_helpers import bracket_hours, codes_from, note, to_number
 
 _CYCLES = {"P": "Physics", "E": "Electronics"}
 _FAR = 10 ** 6
@@ -55,8 +55,9 @@ def _faculty(file, sheet, rows):
             else:
                 notes.append(note("skipped_row", sheet, n, "no faculty name"))
             continue
-        theory = "/".join(str(v) for c, v in row.items() if index(theory_col) < index(c) < theory_end)
-        lab = "/".join(str(v) for c, v in row.items() if lab_col and index(lab_col) < index(c) < lab_end)
+        theory_cells = [str(v) for c, v in row.items() if index(theory_col) < index(c) < theory_end]
+        lab_cells = [str(v) for c, v in row.items() if lab_col and index(lab_col) < index(c) < lab_end]
+        theory, lab = "/".join(theory_cells), "/".join(lab_cells)
         found.append(_tidy({
             "name": row[name_col], "department": department, "group": group,
             "designation": row.get(designation_col),
@@ -64,6 +65,7 @@ def _faculty(file, sheet, rows):
             "lab_hours": to_number(row.get(lab_col)) if lab_col else None,
             "total_hours": to_number(row.get(total_col)) if total_col else None,
             "theory_subjects": codes_from(theory) or None, "lab_subjects": codes_from(lab) or None,
+            "theory_subject_hours": bracket_hours(theory_cells), "lab_subject_hours": bracket_hours(lab_cells),
         }, file, sheet, n))
     return found, notes
 
@@ -205,6 +207,12 @@ def read_known_layout(path, defaults=None):
             labs, lab_notes, start = _labs(Path(path).name, sheet["name"], by_rows(cells[sheet["name"]]))
             if labs:
                 data.setdefault("labs", []).extend(labs)
+                known = {r["room"] for r in rows}
+                for lab in labs:  # a room that only the lab grid names is a lab room; its department and seats are not given
+                    for room in lab["rooms"]:
+                        if room not in known:
+                            known.add(room)
+                            data["rooms"].append({"room": room, "type": "lab", "source": lab["source"]})
                 found = [n for n in found if not (n["kind"] == "not_read" and n["row"] is not None and n["row"] <= start + 1)]
             found += lab_notes
         notes.extend(found)

@@ -11,6 +11,8 @@ SHEETS = {
         ("theory_subjects", True),
         ("lab_subjects", False),  # ponytail: TB-01 says "yes, if any"; a teacher with no labs is normal
         ("theory_hours", True), ("lab_hours", True),
+        # ponytail: hours written in brackets after each subject cell, kept so they can be added up and compared with the weekly hours
+        ("theory_subject_hours", False), ("lab_subject_hours", False),
         ("total_hours", False),  # ponytail: the file's own total, kept so theory + lab can still be checked after a round trip
         ("max_hours_per_day", False), ("unavailable", False),
     ],

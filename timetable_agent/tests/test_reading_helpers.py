@@ -1,6 +1,6 @@
 import pytest
 
-from builder.reading_helpers import clean_value, codes_from, note, to_number
+from builder.reading_helpers import bracket_hours, clean_value, codes_from, note, numbers_from, to_number
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -40,3 +40,15 @@ def test_clean_value_cleans_numbers_and_code_lists_and_leaves_the_rest():
 def test_codes_from_accepts_a_list_of_codes_too():
     assert codes_from(["A1", "B2(Lab)", "A1"]) == ["A1", "B2"]
     assert clean_value("faculty", "theory_subjects", ["A1", "B2"]) == ["A1", "B2"]
+
+
+def test_numbers_from_reads_lists_and_text():
+    assert numbers_from("3, 6, 4") == [3, 6, 4] and numbers_from([3.0, "6"]) == [3, 6] and numbers_from("x") is None
+    assert clean_value("faculty", "theory_subject_hours", "3, 6") == [3, 6]
+    assert clean_value("faculty", "theory_subject_hours", None) is None
+
+
+def test_bracket_hours_needs_exactly_one_number_in_every_cell():
+    assert bracket_hours(["A1/B2(3)", "C3(6),"]) == [3, 6]
+    assert bracket_hours(["A1(3)", "C3"]) is None and bracket_hours(["A1(Lab)"]) is None and bracket_hours(["A1(3)(4)"]) is None
+    assert bracket_hours([]) is None

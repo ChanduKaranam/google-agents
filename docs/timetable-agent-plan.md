@@ -123,7 +123,7 @@ Each ticket starts with a failing test.
 | Ticket | Task | What it does | Done when | Status |
 |--------|------|--------------|-----------|--------|
 | TB-04 | File reader and converter | Turns any input (Excel, PDF, typed text, image) into our data format; see the sub-tickets below | Sample files give the expected rows; nothing is accepted without the checks and the coordinator's confirmation | Done |
-| TB-05 | Data check and doubts | Lists gaps, hour shortages, same-name teachers, and asks | Catches the known errors in the sample data | To do |
+| TB-05 | Data check and doubts | Lists gaps, hour shortages, same-name teachers, and asks | Catches the known errors in the sample data | Done |
 
 #### TB-04 sub-tickets
 Every input ends in our data format. The program checks every route's output, and the coordinator confirms. The AI proposes and never grades its own work. Conversion happens once per term, so spending tokens there is fine; chat and approvals stay cheap.
@@ -162,10 +162,43 @@ Order: 04a to 04f and 04k first (no AI, no cloud), then 04g to 04j (model, wired
 - The 37 lab-only rooms are in the labs' room lists but have no `rooms` row (no department or seats).
 - Blank because the files never give them: subject semester, short name and block size; lab batch limit; programme of the 4 P-cycle labs. They are asked, or filled with `defaults`.
 
+#### TB-05 sub-tickets
+The program finds the doubts and the agent asks them. No model or cloud is needed. One doubt covers many rows with the same trouble (for example "72 subjects have no semester"), so the coordinator answers one question per topic.
+
+| Sub-ticket | File (in `timetable_agent/builder/`) | What it builds |
+|------------|------|----------------|
+| TB-05a | `known_layout_reader.py`, `row_verifier.py` and friends | Lab rooms named only in the lab grid become `rooms` rows (type lab); the hours in brackets after each subject cell are kept and checked against the weekly hours |
+| TB-05b | `data_check.py` | `check(data)` lists the doubts, most serious first: blanks by column, bad numbers, odd codes, hours that do not add up, same teacher twice, same name in two departments, unknown subject codes, subjects with no teacher, lab rooms and programmes that do not exist, sections with no subjects, teacher hours that cannot cover the periods |
+| TB-05c | `doubts.py` | `answer` turns a reply into a change (fill a column, set cells, remove, merge two teachers, add rows) or an "ignore, with a reason" that is remembered; `open_doubts`, `summary` and `next_questions` for the agent |
+
+**TB-05 result on the real files:** 34 doubts (11 block the build, 23 to ask). They include the duplicate teacher, the 10 hour mismatches (7 Physics and 3 Civil), the stray `RES` code, 7 teacher subject codes that are not in the subject list, 42 subjects with no teacher listed, and 3 labs for AIML while the subjects call that programme AML.
+
+**TB-05 known limits:**
+- The hours check compares the sections' needs with the teachers' total hours. A teacher's hours are not split by subject, so a shortage in one subject is not found unless that subject has no teacher.
+- Names match only after dropping titles and dots, and a shorter name matches only when it has two or more words. "A Example" and "Abhi Example" are not matched.
+- Checks 5 and 8 (sections) have only run on made-up sections, because no sections file has arrived.
+
 ### Phase 3: Scheduling
 | Ticket | Task | What it does | Done when | Status |
 |--------|------|--------------|-----------|--------|
-| TB-06 | Lab placement | Places 2-hour labs with batches and lab rooms | One programme, no clashes | To do |
+| TB-06 | Lab placement | Places 2-hour labs with batches and lab rooms | One programme, no clashes | Done |
+
+#### TB-06 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-06a | `lab_model.py` | `build_groups` turns the data into lab sessions (section, subject, batches, block size, rooms, eligible teachers); anything that cannot be matched comes back as a problem |
+| TB-06b | `lab_placer.py` | `place_labs(data, sections, fixed, windows)` picks a block, a room and a teacher for each batch; batches run together when rooms and teachers allow, else one after another; a batch keeps one teacher all week; sessions of a section go on different days when possible |
+| TB-06c | `lab_placer.py` | Each unplaced batch has a reason code, a reason and counts of what blocked it; `fixed` classes are kept and count as busy and towards teacher limits; the clash checker runs over the result |
+
+**TB-06 result on the real labs and rooms (made-up sections and teachers):** 48 sections placed in 0.02 s with 0 clashes; 28 batches unplaced, all for "no room free" (CAEGL needs 48 slots, the rooms give 45).
+
+**TB-06 known limits:**
+- One greedy pass in section order. Hardest-first ordering and retries gave no better result on 540 made-up cases, so they were left out.
+- Lab time windows are passed in by the caller; the three windows from the lab sheet are not stored in the data yet.
+- Lab subjects are tied to labs by short name, so blank subject short names must be filled in first.
+- Rooms shared by two labs are not yet understood; the reason for some unplaced batches was not checked.
+- Only the clash checker rules (TT-01 to TT-12) are applied; preferred rules wait for TB-07 to TB-09.
 | TB-07 | Theory placement | Fills theory around labs, teachers free and within limits | One programme, all hours placed | To do |
 | TB-08 | Teachers and rooms | Shows teachers and gives rooms | No must rule broken | To do |
 | TB-09 | Fix suggestions | Offers ranked options when something cannot be placed | A "teacher at daily limit, others busy" case gives valid options | To do |
