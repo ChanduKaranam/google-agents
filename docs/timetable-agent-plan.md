@@ -216,7 +216,24 @@ The program finds the doubts and the agent asks them. No model or cloud is neede
 - Rooms are left empty (TB-08). Activities are not pushed late in the day (TB-09).
 - The `unavailable` column is ignored; only weekly theory hours and the daily limit limit a teacher.
 - One teacher for a section's subject all week; two teachers sharing a subject in one section is not supported.
-| TB-08 | Teachers and rooms | Shows teachers and gives rooms | No must rule broken | To do |
+| TB-08 | Teachers and rooms | Shows teachers and gives rooms | No must rule broken | Done |
+
+#### TB-08 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-08a | `room_model.py` | `home_rooms` gives each section a home classroom: not a lab room, with seats for the section; own department first, then rooms with no department, then other departments; smallest room that fits; no two sections share a home |
+| TB-08b | `room_placer.py` | `place_rooms(data, timetable, sections)` gives each theory class its home room, or another free classroom with enough seats when the home is busy or the section has none; a class with no room is reported; labs and activities are left alone; the clash checker runs over the result |
+| TB-08c | `teacher_report.py` | `teacher_report` shows each teacher's theory and lab hours against their limits, what they teach, busiest day and flags (over the weekly or daily limit), plus teachers with no classes and classes with no teacher |
+
+**TB-08 result on the real rooms (made-up sections, subjects and teachers, 48 sections):** all 48 sections got a home among the 65 real classrooms, nothing unplaced, 0 clashes, 0.02 s. All real classrooms have 60 seats, so the seat rules have only run on made-up rooms.
+
+**TB-08 known limits:**
+- A class with no free room is only reported; other classes are not moved to make space (TB-09).
+- Floors are ignored because the data has no floor column (TT-20).
+- Library, sports and the class advisor meeting get no room.
+- The department match needs room departments spelled like the programmes (the real rooms use AIDS, AIML, CSE, DAS, ECE, EEE).
+- A room with blank seats is taken to fit, and a note is raised.
 | TB-09 | Fix suggestions | Offers ranked options when something cannot be placed | A "teacher at daily limit, others busy" case gives valid options | To do |
 
 ### Phase 4: The agent

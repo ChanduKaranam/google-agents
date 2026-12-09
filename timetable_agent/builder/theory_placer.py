@@ -117,6 +117,15 @@ def _unplaced(group, code, **extra):
             "blocked_by": {"section": 0, "teacher": 0}}
 
 
+def types_and_limits(data):
+    """({subjectId: theory|lab|activity}, {facultyId: {theory, lab}}) for the clash checker."""
+    types = {s["short_name"]: str(s.get("type", "")).lower().strip() for s in data.get("subjects", []) if s.get("short_name")}
+    types = {k: "lab" if "lab" in v else "activity" if "activity" in v else "theory" for k, v in types.items()}
+    limits = {f["faculty_id"]: {k: f[col] for k, col in (("theory", "theory_hours"), ("lab", "lab_hours")) if isinstance(f.get(col), (int, float))}
+              for f in data.get("faculty", [])}
+    return types, limits
+
+
 def place_theory(data, sections=None, fixed=None):
     """Place the theory and activity classes; see the module text."""
     fixed = copy.deepcopy(fixed or {})
@@ -183,9 +192,6 @@ def place_theory(data, sections=None, fixed=None):
         old = fixed.get(code, {"classes": [], "teaching": []})
         classes = sorted(old.get("classes", []) + out[code]["classes"], key=lambda c: (_DAYS.index(c["day"]), c["start"], c["subjectId"]))
         merged[code] = {**old, "classes": classes, "teaching": old.get("teaching", []) + out[code]["teaching"]}
-    types = {s["short_name"]: str(s.get("type", "")).lower().strip() for s in data.get("subjects", []) if s.get("short_name")}
-    types = {k: "lab" if "lab" in v else "activity" if "activity" in v else "theory" for k, v in types.items()}
-    limits = {f["faculty_id"]: {k: f[col] for k, col in (("theory", "theory_hours"), ("lab", "lab_hours")) if isinstance(f.get(col), (int, float))}
-              for f in data.get("faculty", [])}
+    types, limits = types_and_limits(data)
     problems = check({**fixed, **merged}, types, limits)
     return {"sections": merged, "unplaced": unplaced, "problems": problems, "ok": not unplaced and not problems}
