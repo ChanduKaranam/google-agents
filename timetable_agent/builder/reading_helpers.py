@@ -50,7 +50,7 @@ def bracket_hours(cells):
     return [to_number(f[0]) for f in found]
 
 
-LIST_KEYS = {"faculty": ("theory_subjects", "lab_subjects")}  # written as "A, B"; held as lists
+LIST_KEYS = {"faculty": ("theory_subjects", "lab_subjects"), "labs": ("rooms",)}  # written as "A, B"; held as lists
 NUMBER_LIST_KEYS = {"faculty": ("theory_subject_hours", "lab_subject_hours")}  # written as "3, 6, 4"
 
 

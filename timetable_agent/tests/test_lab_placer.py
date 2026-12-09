@@ -193,3 +193,54 @@ def test_a_year_with_no_grid_is_unplaced_with_a_clear_reason():
     d = data(sections=1)
     d["sections"][0]["year"] = 3
     assert {u["reason_code"] for u in place_labs(d)["unplaced"]} == {"no_time_grid"}
+
+
+def day_hours(result):
+    from collections import Counter
+    hours = Counter()
+    for code, s in result["sections"].items():
+        for c in s["classes"]:
+            for t in s["teaching"]:
+                if t["subjectId"] == c["subjectId"] and (not c.get("batch") or t["batch"] == c["batch"]):
+                    hours[t["facultyId"], c["day"]] += len(c["periods"])
+    return hours
+
+
+def test_a_teacher_is_never_over_their_daily_limit():
+    d = data(sections=3, hours=40)
+    for f in d["faculty"]:
+        f["max_hours_per_day"] = 2
+    d["faculty"] += [{"faculty_id": "X1", "name": "x", "lab_subjects": ["26BEPHY106", "26BEMAT106"], "lab_hours": 40, "max_hours_per_day": 2}]
+    result = place_labs(d)
+    assert classes(result) and max(day_hours(result).values()) <= 2
+
+
+def test_a_lab_blocked_only_by_the_daily_limit_says_so():
+    d = data(sections=1, hours=40)
+    d["faculty"] = [f for f in d["faculty"] if f["faculty_id"] in ("T001", "T003")]  # one teacher for each lab
+    d["faculty"][0]["max_hours_per_day"] = 1  # a 2-period lab block can never fit under 1 hour a day
+    result = place_labs(d)
+    assert {u["reason_code"] for u in result["unplaced"]} == {"teacher_day"} and "daily" in result["unplaced"][0]["reason"]
+
+
+def test_hours_a_teacher_already_has_in_fixed_classes_count_towards_the_daily_limit():
+    d = data(sections=2, hours=40)
+    for f in d["faculty"]:
+        f["max_hours_per_day"] = 2
+    first = place_labs(d, sections=["1CSE01"])
+    second = place_labs(d, sections=["1CSE02"], fixed=first["sections"])
+    both = {"sections": {**first["sections"], **second["sections"]}}
+    assert max(day_hours(both).values()) <= 2
+
+
+def test_a_batch_keeps_its_teacher_but_a_second_session_is_refused_when_that_is_over_the_daily_limit():
+    d = data(sections=1, hours=40)
+    d["subjects"][0]["periods_per_week"] = 4  # two sessions a week for PHYL
+    for row in d["time_grid"]:
+        row["working_days"] = "Mon"  # only one day, so both sessions would land on it
+    for f in d["faculty"]:
+        f["max_hours_per_day"] = 2
+    result = place_labs(d)
+    assert [u["reason_code"] for u in result["unplaced"] if u["subject"] == "PHYL"] and \
+        {u["reason_code"] for u in result["unplaced"] if u["subject"] == "PHYL"} == {"teacher_day"}
+    assert max(day_hours(result).values()) <= 2

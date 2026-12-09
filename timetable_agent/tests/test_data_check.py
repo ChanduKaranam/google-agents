@@ -162,6 +162,12 @@ def test_a_subject_nobody_teaches_is_one_doubt_and_a_lab_needs_a_lab_teacher():
     assert doubt["severity"] == "blocks" and doubt["rows"] == [2, 4] and "CHE101" in doubt["question"] and "MAT101" in doubt["question"]
 
 
+def test_an_activity_needs_no_teacher():
+    data = good()
+    data["subjects"].append(subject("LIB", "activity"))
+    assert found(data, "subject_without_teacher") == []
+
+
 def test_a_lab_room_that_is_not_in_the_room_list_is_one_doubt():
     data = good()
     data["labs"][0]["rooms"] = ["LAB1", "LAB9", "LAB8"]

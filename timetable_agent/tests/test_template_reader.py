@@ -58,10 +58,10 @@ def test_column_order_does_not_matter_and_a_title_row_is_allowed(make_book):
 
 def test_every_kind_of_sheet_is_read(tmp_path):
     data = {"rooms": [{"room": "A101", "type": "Class", "department": "CSE", "seats": 60}],
-            "labs": [{"lab_name": "Maths lab", "short_name": "MATL", "programme": "CSE", "rooms": "A201", "batch_limit": 30}]}
+            "labs": [{"lab_name": "Maths lab", "short_name": "MATL", "programme": "CSE", "rooms": ["A201", "A202"], "batch_limit": 30}]}
     path = write_converted_file(tmp_path / "out.xlsx", data)
     read = read_template(path)[0]
-    assert without_source(read["rooms"]) == data["rooms"] and without_source(read["labs"]) == data["labs"]
+    assert without_source(read["rooms"]) == data["rooms"] and without_source(read["labs"]) == data["labs"]  # lab rooms come back as a list
 
 
 def test_the_problems_sheet_is_ignored_and_other_sheets_are_noted(make_book):

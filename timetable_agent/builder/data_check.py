@@ -151,7 +151,8 @@ def _between_sheets(data):
         for row in faculty:
             taught[False] |= _codes(row.get("theory_subjects"))
             taught[True] |= _codes(row.get("lab_subjects"))
-        orphans = [i for i, s in enumerate(subjects, start=1) if not (_codes(s.get("subject_code")) & taught[_is_lab(s)])]
+        orphans = [i for i, s in enumerate(subjects, start=1)
+                   if "activity" not in str(s.get("type", "")).lower() and not (_codes(s.get("subject_code")) & taught[_is_lab(s)])]
         if orphans:
             names = ", ".join(f"{subjects[i - 1].get('subject_code')}{' lab' if _is_lab(subjects[i - 1]) else ''}" for i in orphans[:_SHOWN])
             doubts.append(_doubt("subject_without_teacher", "blocks", "subjects", "subjects", orphans,

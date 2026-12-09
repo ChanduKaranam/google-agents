@@ -256,7 +256,31 @@ The program finds the doubts and the agent asks them. No model or cloud is neede
 ### Phase 4: The agent
 | Ticket | Task | What it does | Done when | Status |
 |--------|------|--------------|-----------|--------|
-| TB-10 | Builder agent | Guides stages 0 to 4 and saves progress | A full run works locally | To do |
+| TB-10 | Builder agent | Guides stages 0 to 4 and saves progress | A full run works locally | Done |
+
+#### TB-10 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-10a | `builder/builder_tools.py` | The session and its 17 steps as plain functions on a JSON state: `status`, `read_file`, `show_data`, `resolve_conflict`, `answer_doubt`, `approve_stage`, `go_back`, `place_labs`, `place_theory`, `assign_rooms`, `teacher_table`, `list_problems`, `suggest_fixes`, `apply_fix`, `auto_fix_all`, `finish`, `save_progress`/`load_progress`. A step out of order or not allowed returns `{"ok": false, "error": ...}` and nothing changes |
+| TB-10b | `builder_agent/agent.py` | The ADK agent: one thin tool for each step, a short instruction, `gemini-3.8-flash` with low thinking. Uploaded files come in as artifacts; a local path is read only with `TIMETABLE_ALLOW_LOCAL_PATHS=1`. All progress lives in the session state |
+
+Rules the tools enforce: a stage opens only after `approve_stage`; stage 0 cannot be approved while a kind of data is missing, files conflict or a blocking doubt is open; theory needs the labs first; stage 3 cannot be approved while anything is unplaced or over a limit; a fix that asks first is not applied without `confirmed`; `go_back` clears what was built after the stage.
+
+**TB-10 result:** a full run works locally on made-up data, from an uploaded file to stage 4, with no AI call and no cloud call. On the real sample files stage 0 gives the same result as before (72 subjects, 102 rooms, 22 labs, 135 faculty, 34 doubts) and correctly refuses approval while the sections and time grid are missing.
+
+**Fixed on the way (found by the full run):**
+- Lab rooms in our own file layout were read back as one text, not a list, so labs could not find their rooms. They are lists now.
+- A subject of type activity (library, sports) was reported as "no teacher". It no longer is.
+- The lab placer ignored each teacher's daily limit. It now keeps within it, with a `teacher_day` reason.
+
+**TB-10 known limits:**
+- Never run against real Gemini: the instruction and the model's choice of tools are untested. This needs your OK and is the first thing to try.
+- Run locally only; nothing is deployed. The student-facing agent in `agent.py` is untouched.
+- Approving a stage approves all sections; approving single sections comes with the grid (TB-11). Who may use the agent is not checked yet (TB-13).
+- `finish` says reports and publishing are not built (TB-12, TB-13).
+- Going back to stage 2 or 3 drops fixes applied in stage 3.
+- ADK is not in the test environment's own packages, so the agent tests are skipped there; run them with the repo `.venv` packages on `PYTHONPATH`.
 | TB-11 | Grid and approvals | Coloured grid; approve, change, redo affected sections | Next stage opens only after approval | To do |
 | TB-12 | Reports | Section, faculty, department and master timetables | Match the university's format | To do |
 

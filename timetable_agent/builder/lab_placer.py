@@ -25,6 +25,7 @@ _REASONS = {
     "teacher_limit": "every teacher who can take this lab is at their weekly lab-hours limit",
     "no_room": "no suitable lab room is free in any block",
     "teacher_busy": "the teachers who can take this lab are busy in every block",
+    "teacher_day": "the teachers who can take this lab would go over their daily limit in every block",
     "no_time": "the batch is already in another class in every block",
 }
 
@@ -35,9 +36,10 @@ def _overlap(a, b):
 
 class _State:
     def __init__(self, data, fixed, replace):
-        self.busy, self.hours, self.assigned, self.days = {}, Counter(), {}, {}
+        self.busy, self.hours, self.assigned, self.days, self.day_hours = {}, Counter(), {}, {}, Counter()
         self.out = {}
         self.limits = {f["faculty_id"]: f.get("lab_hours") for f in data.get("faculty", [])}
+        self.per_day = {f["faculty_id"]: f["max_hours_per_day"] for f in data.get("faculty", []) if isinstance(f.get("max_hours_per_day"), (int, float))}
         lab_ids = {s.get("short_name") for s in data.get("subjects", []) if "lab" in str(s.get("type", "")).lower()}
         for code, section in (fixed or {}).items():
             if code in replace:
@@ -52,6 +54,7 @@ class _State:
                     mine = teaching["batch"] in ("", batch) or not batch
                     if teaching["subjectId"] == item["subjectId"] and mine:
                         self._book(("t", teaching["facultyId"]), when)
+                        self.day_hours[teaching["facultyId"], item["day"]] += len(item["periods"])
                         if item["subjectId"] in lab_ids:
                             self.hours[teaching["facultyId"]] += len(item["periods"])
                 self.days.setdefault(code, Counter())[item["day"]] += 1
@@ -73,13 +76,20 @@ class _State:
                 and group["seats"].get(r, group["batch_size"]) >= group["batch_size"]]
         return min(pool, key=lambda r: (len(self.busy.get(("r", r), ())), group["rooms"].index(r)), default=None)
 
+    def day_ok(self, teacher, block):
+        """Would this block keep the teacher within their hours for the day?"""
+        limit = self.per_day.get(teacher)
+        return limit is None or self.day_hours[teacher, block["day"]] + len(block["periods"]) <= limit
+
     def teacher_for(self, group, batch, block, taken):
         """(teacher, None) or (None, why not). A batch keeps one teacher for the whole week."""
         key = (group["section"], group["subject"], batch)
         need = group["sessions"] * group["block"]
         if key in self.assigned:
             teacher = self.assigned[key]
-            return (teacher, None) if teacher not in taken and self.free(("t", teacher), block) else (None, "teacher_busy")
+            if teacher in taken or not self.free(("t", teacher), block):
+                return None, "teacher_busy"
+            return (teacher, None) if self.day_ok(teacher, block) else (None, "teacher_day")
         if not group["teachers"]:
             return None, "no_teacher"
         able = [t for t in group["teachers"] if self.limits.get(t) is None or self.hours[t] + need <= self.limits[t]]
@@ -88,6 +98,9 @@ class _State:
         free = [t for t in able if t not in taken and self.free(("t", t), block)]
         if not free:
             return None, "teacher_busy"
+        free = [t for t in free if self.day_ok(t, block)]
+        if not free:
+            return None, "teacher_day"
         return min(free, key=lambda t: (-(((self.limits.get(t) or 10 ** 6)) - self.hours[t]), t)), None
 
     def assign(self, group, batches, block):
@@ -119,6 +132,7 @@ class _State:
             self._book(("b", group["section"], batch), when)
             self._book(("r", room), when)
             self._book(("t", teacher), when)
+            self.day_hours[teacher, block["day"]] += len(block["periods"])
         item = {"day": block["day"], "periods": block["periods"], "start": block["start"], "end": block["end"],
                 "subjectId": group["subject"], "rooms": [{"batch": b, "roomId": chosen[b][0]} for b in batches]}
         if not together and batches[0]:
@@ -152,7 +166,7 @@ def _unplaced(group, batch, counts, blocks, windows):
     return {"section": group["section"], "subject": group["subject"], "batch": batch or None, "session": group["session"],
             "reason_code": code, "reason": _REASONS[code].format(block=group["block"], window=window),
             "blocked_by": {"section": counts["no_time"], "room": counts["no_room"],
-                           "teacher": counts["no_teacher"] + counts["teacher_limit"] + counts["teacher_busy"]}}
+                           "teacher": counts["no_teacher"] + counts["teacher_limit"] + counts["teacher_busy"] + counts["teacher_day"]}}
 
 
 def _run(data, groups, fixed, replace, grids, windows):
