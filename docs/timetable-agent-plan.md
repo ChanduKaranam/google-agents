@@ -281,6 +281,9 @@ Rules the tools enforce: a stage opens only after `approve_stage`; stage 0 canno
 - `finish` says reports and publishing are not built (TB-12, TB-13).
 - Going back to stage 2 or 3 drops fixes applied in stage 3.
 - ADK is not in the test environment's own packages, so the agent tests are skipped there; run them with the repo `.venv` packages on `PYTHONPATH`.
+
+| Ticket | Task | What it does | Done when | Status |
+|--------|------|--------------|-----------|--------|
 | TB-11 | Grid and approvals | Coloured grid; approve, change, redo affected sections | Next stage opens only after approval | Done, except the screen method (TB-03) |
 
 #### TB-11 sub-tickets
@@ -297,7 +300,26 @@ Rules the tools enforce: a stage opens only after `approve_stage`; stage 0 canno
 - The screen method for the coloured grid is not decided (TB-03 was skipped). The grid is plain data with colours plus a markdown text table, so any method can show it.
 - Move and redo work in stage 3 only. Fixes applied there are lost if the coordinator goes back to stage 2 or earlier.
 - A moved lab keeps its rooms and teachers; only a clash or limit break stops it, so moving a lab into a time when its room is busy is refused rather than re-roomed.
-| TB-12 | Reports | Section, faculty, department and master timetables | Match the university's format | To do |
+
+| Ticket | Task | What it does | Done when | Status |
+|--------|------|--------------|-----------|--------|
+| TB-12 | Reports | Section, faculty, department and master timetables | Match the university's format | Done |
+
+#### TB-12 sub-tickets
+
+| Ticket | File | What it does |
+|--------|------|--------------|
+| TB-12a | `reports.py` | `class_sheet`: one section in the university's class layout: header (school, department, academic year, semester, class advisor, section, semester dates), days down with a room row over a subject row, short and lunch breaks as merged columns, two-period classes merged, the Course Allocation table with teachers, footnotes for activities, and the signature line |
+| TB-12b | `reports.py` | `master_sheet`: one programme and year, a block for each day with a row for each section, and a Room column at the start and after each break (the class room is shown before a lab room); `faculty_sheet`: one teacher's week with theory, practical and total workload |
+| TB-12c | `reports.py`, `builder_tools.py`, `builder_agent/agent.py` | `write_reports` writes one sheet per section, programme or teacher (all when none named); the `make_reports` tool writes the Excel file, says which sections are not approved yet, and the agent hands it to the coordinator as a download |
+
+**TB-12 result:** the three layouts follow the university's files (`2026 Batch I semester class timetable`, `Master TT_*`, `Individual Faculty TT_Format`). Period times come from the time grid, so the 1st year (8:30 start) and the 2nd year (9:00 start) both come out right.
+
+**TB-12 known limits:**
+- Header details we do not hold (school, class advisor, semester dates) are given when the report is made and are blank otherwise.
+- The master shows one room for each half of the day, from the first class in that half.
+- The layout was compared with the samples by eye, not cell by cell, and has not been opened in Excel itself.
+- No PDF print version is made.
 
 ### Phase 5: Go live
 | Ticket | Task | What it does | Done when | Status |
@@ -313,7 +335,7 @@ Start with TB-01, TB-02 and TB-03.
 - Confirmation of the must and preferred rules.
 - Result of TB-03 (it affects TB-11). Rich screens may need the agent registered as "A2A".
 - Time to schedule all sections: not measured.
-- Report downloads from Gemini Enterprise: not tested.
+- Report downloads from Gemini Enterprise: built (TB-12) but not tested there.
 - Clashes with 3rd and 4th year classes are not covered yet.
 
 ## Where we stand
