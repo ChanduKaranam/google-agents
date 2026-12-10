@@ -339,5 +339,7 @@ Start with TB-01, TB-02 and TB-03.
 - Clashes with 3rd and 4th year classes are not covered yet.
 
 ## Where we stand
-- High-code agent: placeholder only, no tools.
-- Timetable data: served by the MCP server from Firestore.
+- **Builder agent (high-code, for coordinators)** in `builder_agent/`, with its programs in `builder/`: TB-01, TB-02 and TB-04 to TB-12 are done. A full run works locally on made-up data: read files, check data and ask doubts, place labs and theory, give rooms, fix problems, review sections on a grid, approve them, and make the class, master and faculty timetables as Excel. All tests pass.
+- Not yet tried: real Gemini (needs approval), the real sections file (waiting on the university), and the screen inside Gemini Enterprise (TB-03).
+- Not yet built: publishing and access (TB-13). Nothing of the builder is deployed.
+- **Student and faculty chat agent:** the no-code agent in Gemini Enterprise answers from the MCP server, which reads the published timetable in Firestore. The high-code placeholder in `timetable_agent/agent.py` is unchanged.
