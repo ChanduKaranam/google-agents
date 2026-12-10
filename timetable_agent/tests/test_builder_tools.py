@@ -263,11 +263,11 @@ def test_going_back_to_a_stage_not_yet_reached_is_an_error(book):
     assert go_back(to_stage(loaded(book), 1), 3)["ok"] is False
 
 
-def test_finish_says_reports_and_publishing_are_not_built_yet(book):
+def test_finish_says_publishing_is_not_built_yet(book):
     state = to_stage(loaded(book), 4)
     assert status(state)["stage"] == 4
     result = finish(state)
-    assert result["ok"] is False and "TB-12" in result["error"]
+    assert result["ok"] is False and "TB-13" in result["error"]
 
 
 def test_finish_is_refused_before_stage_4(book):
@@ -473,3 +473,24 @@ def test_a_section_whose_teacher_is_over_a_limit_cannot_be_approved(book):
         f["max_hours_per_day"] = 0
     result = approve_sections(state)
     assert result["ok"] is False and set(result["refused"]) == {"1CSE01", "1CSE02"} and all("limit" in r for r in result["refused"].values())
+
+
+# --- reports (TB-12) --------------------------------------------------------------------------------------------------
+
+def test_reports_are_written_to_a_file_for_the_chosen_kind(book, tmp_path):
+    import openpyxl
+    from builder.builder_tools import make_reports
+    state = at_stage_3(book)
+    out = make_reports(state, "class", ["1CSE01"], {"school": "S"}, str(tmp_path))
+    assert out["ok"] and out["file"].endswith(".xlsx") and openpyxl.load_workbook(out["path"]).sheetnames == ["1CSE01"]
+    assert out["not_approved"] == ["1CSE01"]
+    approve_sections(state, ["1CSE01"])
+    assert make_reports(state, "master", None, None, str(tmp_path))["not_approved"] == ["1CSE02"] and make_reports(state, "faculty", ["T001"], None, str(tmp_path))["ok"]
+
+
+def test_reports_need_a_timetable_and_a_known_kind_and_name(book, tmp_path):
+    from builder.builder_tools import make_reports
+    assert make_reports(loaded(book), "class", None, None, str(tmp_path))["ok"] is False
+    state = at_stage_3(book)
+    assert make_reports(state, "weekly", None, None, str(tmp_path))["ok"] is False
+    assert make_reports(state, "class", ["zzz"], None, str(tmp_path))["ok"] is False

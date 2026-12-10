@@ -15,6 +15,7 @@ publishing are not built (TB-12, TB-13), so `finish` says so. Who may use the to
 import copy
 import json
 import os
+import tempfile
 
 from builder import combine_inputs, doubts as doubt_module
 from builder.fix_options import apply_option, auto_fix, suggest
@@ -23,6 +24,7 @@ from builder.input_router import convert_file
 from builder.lab_placer import place_labs as _place_labs
 from builder.room_placer import place_rooms
 from builder.grid_view import grid_text, section_grid
+from builder.reports import write_reports
 from builder.section_edit import affected_sections, move_class as _move_class, redo_sections as _redo_sections
 from builder.teacher_report import teacher_report
 from builder.text_input_reader import text_reader
@@ -385,11 +387,28 @@ def go_back(state, stage):
     return {"ok": True, "stage": stage, "name": STAGES[stage]}
 
 
+def make_reports(state, kind, names=None, settings=None, out_dir=None):
+    """Write class ("class"), master ("master", by programme) or faculty ("faculty") timetables to an Excel file; names=None means all.
+    `settings` fills the header (school, department, academic_year, advisor, starts, ends). Says which sections are not approved yet."""
+    if not state["timetable"]:
+        return _error("There is no timetable yet; place the labs and theory first.")
+    folder = out_dir or tempfile.mkdtemp(prefix="timetable_reports_")
+    path = os.path.join(folder, f"{kind}_timetables.xlsx")
+    try:
+        write_reports(path, state["data"], state["timetable"], kind, names, settings)
+    except KeyError as error:
+        return _error(f"{error.args[0]} is not in the timetable or the data.")
+    except ValueError:
+        return _error(f"Unknown report {kind!r}; use class, master or faculty.")
+    pending = [c for c in sorted(state["timetable"]) if c not in state["approved_sections"] and (kind != "class" or not names or c in names)]
+    return {"ok": True, "path": path, "file": os.path.basename(path), "not_approved": pending}
+
+
 def finish(state):
     """Make the reports and publish."""
     if state["stage"] != 4:
         return _stage_error(state, 4)
-    return _error("Reports and publishing are built in TB-12 and TB-13, so the timetable cannot be finished here yet.")
+    return _error("Publishing is built in TB-13, so the timetable cannot be published yet. Reports can be made now with make_reports.")
 
 
 def save_progress(state, path):

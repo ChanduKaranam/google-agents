@@ -13,7 +13,7 @@ from test_builder_tools import NoAI, full_data  # noqa: E402
 
 EXPECTED = {"status", "read_file", "show_data", "resolve_conflict", "answer_doubt", "approve_stage", "go_back", "place_labs", "place_theory",
             "assign_rooms", "teacher_table", "list_problems", "suggest_fixes", "apply_fix", "auto_fix_all", "finish", "show_grid", "approve_sections",
-            "unapprove_sections", "move_class", "redo_sections"}
+            "unapprove_sections", "move_class", "redo_sections", "make_reports"}
 
 
 class Context:
@@ -22,6 +22,10 @@ class Context:
     def __init__(self, files=None):
         self.state = agent_module.tools.new_state()
         self.files = files or {}
+
+    async def save_artifact(self, name, part):
+        self.saved = getattr(self, "saved", {})
+        self.saved[name] = part.inline_data.data
 
     async def load_artifact(self, name):
         data = self.files.get(name)
@@ -103,6 +107,8 @@ def test_a_full_run_through_the_agent_tools(workbook, monkeypatch):
     assert agent_module.list_problems(context)["unplaced"] == [] and agent_module.approve_stage(context)["ok"] is False  # sections first
     assert agent_module.show_grid("1CSE01", context)["ok"] and agent_module.approve_sections(context)["ok"] and agent_module.approve_stage(context)["ok"]
     assert agent_module.status(context)["stage"] == 4 and agent_module.finish(context)["ok"] is False
+    made = run(agent_module.make_reports("class", context, ["1CSE01"], school="S"))
+    assert made["ok"] and "path" not in made and context.saved[made["file"]][:2] == b"PK"
 
 
 def test_progress_lives_only_in_the_session_state(workbook, monkeypatch):

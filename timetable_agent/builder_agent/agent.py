@@ -21,6 +21,8 @@ from google.genai import Client, types
 
 from builder import builder_tools as tools
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
 MODEL = "gemini-3.8-flash"
 
 
@@ -162,6 +164,18 @@ def redo_sections(sections: list[str], confirmed: bool, tool_context: ToolContex
     return tools.redo_sections(tool_context.state, sections, confirmed)
 
 
+async def make_reports(kind: str, tool_context: ToolContext, names: list[str] | None = None, school: str = "", department: str = "",
+                       academic_year: str = "", advisor: str = "", starts: str = "", ends: str = "") -> dict:
+    """Make timetables as an Excel file for the coordinator: kind is "class" (names are sections), "master" (names are programmes) or
+    "faculty" (names are faculty ids); no names means all. The other fields fill the header; leave blank what is not known."""
+    header = {"school": school, "department": department, "academic_year": academic_year, "advisor": advisor, "starts": starts, "ends": ends}
+    result = tools.make_reports(tool_context.state, kind, names, header)
+    if result["ok"]:
+        with open(result.pop("path"), "rb") as handle:
+            await tool_context.save_artifact(result["file"], types.Part.from_bytes(data=handle.read(), mime_type=XLSX))
+    return result
+
+
 def finish(tool_context: ToolContext) -> dict:
     """Stage 4: make the reports and publish."""
     return tools.finish(tool_context.state)
@@ -180,6 +194,7 @@ Rules:
 - Ask the doubts a few at a time, in the tool's order, and apply the coordinator's answer with answer_doubt.
 - Call approve_stage only when the coordinator says to approve or move on. Stage 3 also needs every section approved: show a
   section with show_grid (use its `text`), and call approve_sections only for the sections the coordinator approves.
+- To give the coordinator timetables as Excel use make_reports (class, master or faculty); tell them which sections are not approved yet.
 - To change one class use move_class, to place sections again use redo_sections. Both on an approved section need the coordinator's
   clear yes first, and the section then needs approving again. After a redo, tell the coordinator which other sections share teachers.
 - For each thing that could not be placed, give its reason in plain words, then the options from suggest_fixes, best first.
@@ -197,7 +212,7 @@ def build_agent(model=None) -> Agent:
         instruction=INSTRUCTION,
         tools=[status, read_file, show_data, resolve_conflict, answer_doubt, approve_stage, go_back, place_labs, place_theory, assign_rooms,
                teacher_table, list_problems, suggest_fixes, apply_fix, auto_fix_all, show_grid, approve_sections, unapprove_sections, move_class,
-               redo_sections, finish],
+               redo_sections, make_reports, finish],
         generate_content_config=types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)),
     )
 
