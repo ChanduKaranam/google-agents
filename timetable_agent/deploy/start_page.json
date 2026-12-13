@@ -1,0 +1,10 @@
+{
+  "displayName": "Timetable Studio",
+  "description": "See every class timetable in one place. Open one to change it, or create a new one step by step.",
+  "starterPrompts": [
+    {"text": "📅 Show me the existing timetables"},
+    {"text": "✏️ Continue my draft"},
+    {"text": "➕ Create a new timetable"},
+    {"text": "📋 What do I need to get started?"}
+  ]
+}
