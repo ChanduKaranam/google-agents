@@ -78,13 +78,15 @@ def step6_list(state, said="", asks=()):
     away = elsewhere(state)
     away = {str(f.get("faculty_id")): away[str(f.get("faculty_id"))] for f, _ in found if str(f.get("faculty_id")) in away}
     lines += list(asks)
-    blank = [f for f, mine in found if any(f"{kind}_hours" in (f.get("taken_as_zero") or []) for _, kind in mine)]
-    if blank:
+    for kind in ("theory", "lab"):  # one line for each kind of hours still missing, so a teacher with only one given is not a mystery
+        blank = [f for f, mine in found if any(k == kind and f"{kind}_hours" in (f.get("taken_as_zero") or []) for _, k in mine)]
+        if not blank:
+            continue
         names = [f"{f.get('name')} ({f.get('faculty_id')})" for f in blank]
         already = any(str(f.get("faculty_id")) in away for f in blank)
         example = 16 + away.get(str(blank[0].get("faculty_id")), (0, ""))[0]  # on top of what they teach elsewhere
-        lines.append(f"⚠️ Weekly hours are not given for {', '.join(names[:8])}{f' and {len(names) - 8} more' if len(names) > 8 else ''}, so they get no "
-                     f"classes. Tell me, e.g. \"{blank[0].get('faculty_id')} has {example} theory hours\"." + (
+        lines.append(f"⚠️ Weekly {kind} hours are not given for {', '.join(names[:8])}{f' and {len(names) - 8} more' if len(names) > 8 else ''}, "
+                     f"so they get no {kind} classes. Tell me, e.g. \"{blank[0].get('faculty_id')} has {example} {kind} hours\"." + (
                          " Count the hours of all their timetables together." if already else ""))
     if away:
         lines.append(f"🔗 {len(away)} of them already teach{'es' if len(away) == 1 else ''} in other saved timetables: those times are kept free and those hours are counted.")

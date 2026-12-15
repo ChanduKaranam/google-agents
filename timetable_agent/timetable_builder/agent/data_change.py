@@ -180,6 +180,42 @@ def read_changes(data, reply, columns=None):
     return shown, {kind: sheets[kind] for kind in touched}, problems
 
 
+def plan_subject_hours(state, subject, hours, more=False):
+    """Every teacher of one subject gets `hours` a week of that subject's kind (theory or lab), or `hours` more: kept in
+    state["pending_change"] for Save changes like any other change, with no AI (the program finds the teachers, as step 6 does).
+    Returns {"ok", "changes", "teachers", "problems", "unclear"}, or {"ok": False, "error"} when the subject is not found."""
+    from timetable_builder.agent.steps.common import flow_scope
+    from timetable_builder.engine.scheduling.subject_placer import branch_subjects, is_lab, label
+    from timetable_builder.engine.scheduling.teacher_placer import faculty_for
+    data = state_data = data_of(state)
+    subjects = branch_subjects(state_data, flow_scope(state))
+    wanted = str(subject or "").strip().casefold()
+    exact = [r for r in subjects if wanted in (label(r).casefold(), str(r.get("name") or "").casefold(), str(r.get("subject_code") or "").casefold())]
+    close = [r for r in subjects if wanted and wanted in label(r).casefold()]
+    found = exact or close
+    names = list(dict.fromkeys(label(r) for r in found))
+    if len(names) != 1:
+        every = ", ".join(dict.fromkeys(label(r) for r in subjects))
+        return {"ok": False, "error": (f"'{subject}' fits more than one subject ({', '.join(names)}): say which." if names
+                                        else f"There is no subject '{subject}' here. The subjects are: {every}.")}
+    try:
+        hours = _value("faculty", "theory_hours", hours)
+    except (ValueError, TypeError) as error:
+        return {"ok": False, "error": str(error)}
+    chosen = next(r for r in found if label(r) == names[0])
+    column = "lab_hours" if is_lab(chosen) else "theory_hours"
+    teachers = faculty_for(data, [chosen])
+    changes = []
+    for teacher, _ in teachers:
+        now = teacher.get(column) if isinstance(teacher.get(column), (int, float)) else 0
+        changes.append({"sheet": "faculty", "where": {"faculty_id": teacher.get("faculty_id")}, "set": {column: now + hours if more else hours}})
+    rows, sheets, problems = read_changes(data, {"changes": changes}, SHEETS)
+    unclear = "" if rows or problems else "Those teachers already have those hours, so there is nothing to change."
+    state["pending_change"] = {"request": f"{names[0]}: {'+' if more else '='}{hours} {column.replace('_', ' ')}", "rows": rows, "sheets": sheets,
+                               "problems": problems, "unclear": unclear} if sheets else None
+    return {"ok": bool(sheets), "changes": len(rows), "teachers": len(teachers), "problems": problems, "unclear": unclear}
+
+
 def plan_change(state, request):
     """Ask the AI to turn the request into changes; keep the checked ones in state["pending_change"] for Save.
     Returns {"ok", "rows", "problems", "unclear"} (ok is False when nothing can be changed)."""

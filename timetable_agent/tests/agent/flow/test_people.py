@@ -202,11 +202,91 @@ def test_hours_nobody_gave_are_asked_for_and_not_called_used_up(screen_on, memor
     doc = memory_docs.get(f"{TERM}/1/faculty/T001")
     memory_docs.set(f"{TERM}/1/faculty/T001", {k: v for k, v in doc.items() if k != "theoryHours"})
     context, listed = ece("T1, Teacher One, , , , , ,\nT2, Teacher Two, , , , , ,\n", "step6_start")
-    assert any("Weekly hours are not given for Teacher One (T001)" in t and "T001 has 19 theory hours" in t and "all their timetables together" in t for t in texts(listed))
+    assert any("Weekly theory hours are not given for Teacher One (T001)" in t and "T001 has 19 theory hours" in t and "all their timetables together" in t for t in texts(listed))
     assert "hours of T001 are not given" in turn(context, "step6_check", {}).parts[0].text
     assert agent_tools.give_teacher("Maths", "T001", context, hours=12)["ok"]
     answer = callbacks.draw_screen(context)
     assert "Every class has a teacher" in turn(context, "step6_check", {}).parts[0].text and not any("not given for" in t for t in texts(answer))
+
+
+def test_the_missing_hours_are_named_and_giving_one_kind_leaves_the_other(screen_on, memory_docs, monkeypatch):
+    import json
+    from timetable_builder.agent import models
+    saved_cse(memory_docs)
+    context, listed = ece("T9, Brand Newperson, , , Maths, C lab, , \n", "step6_start")
+    fid = people(context)["Brand Newperson"]["faculty_id"]
+    warns = lambda a: [t for t in texts(a) if "Weekly" in t and "hours are not given" in t]  # noqa: E731
+    assert len(warns(listed)) == 2 and any("Weekly theory hours are not given for Brand Newperson" in t and f"{fid} has 16 theory hours" in t for t in warns(listed))
+    assert any("Weekly lab hours are not given for Brand Newperson" in t and "no lab classes" in t and f"{fid} has 16 lab hours" in t for t in warns(listed))
+    monkeypatch.setattr(models, "understand", lambda prompt: json.dumps(
+        {"changes": [{"sheet": "faculty", "where": {"faculty_id": fid}, "set": {"theory_hours": 25}}], "unclear": ""}))
+    assert agent_tools.change_data(f"{fid} has 25 theory hours", context)["ok"]
+    after = turn(context, "change_save", {})
+    left = warns(after)
+    assert len(left) == 1 and "lab hours are not given" in left[0] and "theory hours are not given" not in left[0]  # only the lab hours are still missing
+    monkeypatch.setattr(models, "understand", lambda prompt: json.dumps(
+        {"changes": [{"sheet": "faculty", "where": {"faculty_id": fid}, "set": {"lab_hours": 8}}], "unclear": ""}))
+    assert agent_tools.change_data(f"{fid} has 8 lab hours", context)["ok"]
+    assert warns(turn(context, "change_save", {})) == []
+
+
+SUBJECT_HOURS = "T1, Teacher A, , , Maths, , 12, \nT2, Teacher B, , , Maths, C lab, 12, 8\nT3, Teacher C, , , , C lab, , 4\n"
+
+
+def hours_of(context):
+    return {n: (f.get("theory_hours"), f.get("lab_hours")) for n, f in people(context).items() if n.startswith("Teacher ")}
+
+
+def test_hours_for_every_teacher_of_a_subject_are_shown_and_saved_on_save(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece(SUBJECT_HOURS, "step6_start")
+    before = hours_of(context)
+    done = agent_tools.set_subject_hours("Maths", 25, context)
+    assert done == {"ok": True, "changes": 2, "teachers": 2, "problems": [], "unclear": ""}
+    assert hours_of(context) == before  # nothing is saved until Save changes
+    panel = callbacks.draw_screen(context)
+    rows = next(c for c in comps_of(a2ui_messages(panel)) if c["component"] == "DataTable")["rows"]
+    assert sorted((r["row"], r["column"], r["new"]) for r in rows)[0][1:] == ("theory hours", "25") and len(rows) == 2
+    turn(context, "change_save", {})
+    assert hours_of(context) == {"Teacher A": (25, before["Teacher A"][1]), "Teacher B": (25, 8), "Teacher C": before["Teacher C"]}
+
+
+def test_lab_hours_are_set_for_the_teachers_of_a_lab(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece(SUBJECT_HOURS, "step6_start")
+    assert agent_tools.set_subject_hours("C lab", 10, context)["teachers"] == 2
+    turn(context, "change_save", {})
+    now = hours_of(context)
+    assert now["Teacher B"][1] == 10 and now["Teacher C"][1] == 10 and now["Teacher A"][1] != 10 and now["Teacher B"][0] == 12
+
+
+def test_hours_can_be_added_on_top_of_what_teachers_have(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece(SUBJECT_HOURS, "step6_start")
+    assert agent_tools.set_subject_hours("maths", 5, context, more=True)["changes"] == 2
+    turn(context, "change_save", {})
+    assert hours_of(context)["Teacher A"][0] == 17 and hours_of(context)["Teacher B"][0] == 17
+
+
+def test_a_part_of_a_subject_name_finds_it(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece(SUBJECT_HOURS, "step6_start")
+    assert agent_tools.set_subject_hours("Math", 25, context)["teachers"] == 2
+
+
+def test_a_subject_that_is_not_there_is_said_with_the_ones_that_are(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece(SUBJECT_HOURS, "step6_start")
+    done = agent_tools.set_subject_hours("Physics", 25, context)
+    assert not done["ok"] and "Maths" in done["error"] and "C lab" in done["error"]
+    assert not agent_tools.set_subject_hours("Maths", -3, context)["ok"]
+
+
+def test_hours_that_are_already_so_change_nothing(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece(SUBJECT_HOURS, "step6_start")
+    done = agent_tools.set_subject_hours("Maths", 12, context)
+    assert not done["ok"] and "already" in done["unclear"] and not context.state.get("pending_change")
 
 
 def test_a_name_typed_in_the_form_or_the_chat_finds_the_saved_teacher(screen_on, memory_docs):

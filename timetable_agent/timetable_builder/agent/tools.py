@@ -132,6 +132,24 @@ def change_data(request: str, tool_context: ToolContext) -> dict:
     return {"ok": result["ok"], "changes": len(result["rows"]), "problems": result["problems"], "unclear": result["unclear"]}
 
 
+def set_subject_hours(subject: str, hours: int, tool_context: ToolContext, more: bool = False) -> dict:
+    """Every teacher of ONE subject gets weekly hours for it ("give the Communicative English teachers 25 hours", "25 for each",
+    "5 more hours for the Problem solving using C teachers"). `subject`: as the panel shows it ("Communicative English",
+    "Problem solving using C lab"; a lab is its own subject, so theory and lab hours of one subject are two calls); `hours`: the
+    weekly total for each teacher, or `more`=True to add that many. The program finds the teachers, shows the changes beside
+    the chat with Save changes / Cancel; nothing is saved until they press Save. Say how many teachers and ask them to check
+    and press Save. Use this, not change_data or the data sheet, when they give hours for the teachers of a subject."""
+    from timetable_builder.agent.data_change import plan_subject_hours
+    state = tool_context.state
+    for key, value in tools.new_state().items():
+        if key not in state:
+            state[key] = value
+    result = plan_subject_hours(state, subject, hours, more)
+    if result["ok"]:
+        state["screen"] = "change"
+    return result
+
+
 def look_up(question: str, tool_context: ToolContext) -> dict:
     """The facts for a question about the data or the timetable ("why is 1CSE07 short of a lab room?", "where is A1107
     used?", "what does T012 teach?", "how many periods is C lab?"). `question`: their words, with every section, room,
