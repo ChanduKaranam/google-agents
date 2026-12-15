@@ -1,4 +1,4 @@
-"""One section's week as a grid (TB-11a): days across, periods down, every cell coloured by what is in it.
+"""One section's week as a grid (TB-11a): periods across, days down, every cell coloured by what is in it.
 
 `section_grid` gives the grid as plain data for any screen method; `grid_text` gives the same grid as a text table for the
 chat. Nothing is changed. A cell is a lab, theory, activity, clash or free; a class of two periods fills two cells and marks
@@ -75,8 +75,9 @@ def _text(cell):
 
 
 def grid_text(grid):
-    """The grid as a markdown table: a row for each period, a column for each day."""
-    lines = ["| Period | " + " | ".join(grid["days"]) + " |", "|---|" + "---|" * len(grid["days"])]
-    for p in grid["periods"]:
-        lines.append(f"| {p['number']} {p['start']}-{p['end']} | " + " | ".join(_text(grid["cells"][day][p["number"]]) for day in grid["days"]) + " |")
+    """The grid as a markdown table: a row for each day, a column for each period."""
+    heads = [f"P{p['number']} {p['start']}-{p['end']}" for p in grid["periods"]]
+    lines = ["| Day | " + " | ".join(heads) + " |", "|---|" + "---|" * len(heads)]
+    for day in grid["days"]:
+        lines.append(f"| {day} | " + " | ".join(_text(grid["cells"][day][p["number"]]) for p in grid["periods"]) + " |")
     return "\n".join(lines)

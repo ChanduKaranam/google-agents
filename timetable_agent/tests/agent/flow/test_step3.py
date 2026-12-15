@@ -20,12 +20,13 @@ def test_each_section_gets_an_empty_week_with_breaks_from_the_step_2_times(scree
     tabs = tab_list(comps)
     assert [t["title"] for t in tabs] == ["1CSE01", "1CSE02", "1CSE03"]
     week = comps[tabs[0]["child"]]
-    assert [c["header"] for c in week["columns"]] == ["Period", "Mon", "Tue", "Wed", "Thu", "Fri"]
-    labels = [f"{r['period']} {r['period_sub']}" for r in week["rows"]]
-    assert labels == ["P1 08:30–09:30", "P2 09:30–10:30", "Tea 10:30–10:45", "P3 10:45–11:45", "P4 11:45–12:45",
-                      "Lunch 12:45–13:45", "P5 13:45–14:40", "P6 14:40–15:35", "P7 15:35–16:30"]
-    assert all(r[d] == "—" for r in week["rows"] if r["period"].startswith("P") for d in ("Mon", "Fri"))
-    assert all(r["Mon"] == "" for r in week["rows"] if not r["period"].startswith("P"))
+    assert [c["header"] for c in week["columns"]] == ["Day", "P1 08:30–09:30", "P2 09:30–10:30", "Tea 10:30–10:45", "P3 10:45–11:45",
+                                                      "P4 11:45–12:45", "Lunch 12:45–13:45", "P5 13:45–14:40", "P6 14:40–15:35", "P7 15:35–16:30"]
+    assert [r["day"] for r in week["rows"]] == ["Mon", "Tue", "Wed", "Thu", "Fri"]  # a row for each day, the periods across
+    periods = [c["field"] for c in week["columns"] if c["header"].startswith("P")]
+    breaks = [c["field"] for c in week["columns"] if c["header"].split()[0] in ("Tea", "Lunch")]
+    assert len(periods) == 7 and len(breaks) == 2
+    assert all(r[f] == "—" for r in week["rows"] for f in periods) and all(r[f] == "" for r in week["rows"] for f in breaks)
     head = next(c["text"] for c in comps.values() if c["component"] == "Text" and "empty slots" in c.get("text", ""))
     assert "(105 slots)" in answer.parts[0].text and "105 empty slots" in head and context.state["step"] == 3  # 3 x 5 x 7
     buttons = [c["action"]["event"]["name"] for c in comps.values() if c["component"] == "Button"]
@@ -36,7 +37,7 @@ def test_saturday_is_a_column_when_the_week_is_mon_to_sat(screen_on):
     context = ready(count="1", days="Mon-Sat", periods=[("09:00", "10:00"), ("10:00", "11:00")])
     comps = comps_of(a2ui_messages(turn(context, "step3_start", {})))
     week = next(c for c in comps if c["component"] == "DataTable")
-    assert week["columns"][-1]["header"] == "Sat" and len(week["rows"]) == 2
+    assert [r["day"] for r in week["rows"]][-1] == "Sat" and len(week["rows"]) == 6 and len(week["columns"]) == 3
 
 
 def test_a_placed_class_shows_in_its_slot(screen_on):
@@ -44,8 +45,8 @@ def test_a_placed_class_shows_in_its_slot(screen_on):
     context.state["flow_timetable"] = {"1CSE01": {"classes": [{"subjectId": "MATHS", "day": "Tue", "start": "08:30", "end": "09:30",
                                                           "periods": [1], "rooms": [{"roomId": "A101"}]}], "teaching": []}}
     week = next(c for c in comps_of(a2ui_messages(turn(context, "step3_start", {}))) if c["component"] == "DataTable")
-    first = week["rows"][0]
-    assert (first["Tue"], first["Tue_sub"]) == ("MATHS", "A101") and first["Mon"] == "—"
+    tue = next(r for r in week["rows"] if r["day"] == "Tue")
+    assert (tue["P1"], tue["P1_sub"]) == ("MATHS", "A101") and tue["P2"] == "—" and next(r for r in week["rows"] if r["day"] == "Mon")["P1"] == "—"
 
 
 def test_step_3_needs_step_1_and_step_2_first(screen_on):

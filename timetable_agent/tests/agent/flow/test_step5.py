@@ -76,7 +76,7 @@ def test_each_section_gets_its_own_classroom_and_a_missing_room_is_said(screen_o
     table = next(c for c in comps_of(a2ui_messages(answer)) if c["component"] == "DataTable" and c["columns"][0]["header"] == "Section")
     assert [r["room"] for r in table["rows"]] == [homes["1CSE01"], homes["1CSE02"], "⚠️ none"]
     week = first_week(answer)
-    assert week["rows"][0]["Mon_sub"] == homes["1CSE01"] and week["rows"][2]["Mon"] == ""  # the break row stays empty
+    assert week["rows"][0]["P1_sub"] == homes["1CSE01"] and week["rows"][0]["b3"] == ""  # the break column stays empty
     buttons = [c["action"]["event"]["name"] for c in comps_of(a2ui_messages(answer)) if c["component"] == "Button"]
     assert buttons == ["step5_change", "step6_start"]  # Change rooms, Next: teachers
 
@@ -300,7 +300,7 @@ def test_new_rooms_are_checked_first_and_saving_writes_rooms_and_each_department
     context.state["flow_timetable"] = {"1CSE01": {"classes": [lab], "teaching": []}}
     import json
     panel = json.dumps(a2ui_messages(turn(context, "step5_start", {})), ensure_ascii=False)
-    assert '"Mon": "Problem solving using C lab", "Mon_sub": "B1 A922, B2 B100"' in panel  # 60 students, 30 seats: two batches, a room each
+    assert '"P1": "Problem solving using C lab", "P1_sub": "B1 A922, B2 B100"' in panel  # 60 students, 30 seats: two batches, a room each
     assert "Every lab batch has its own lab room" in panel
 
 

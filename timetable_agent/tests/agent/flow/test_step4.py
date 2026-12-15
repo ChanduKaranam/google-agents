@@ -31,7 +31,7 @@ def weeks(answer):
 
 
 def filled(week):
-    return [v for row in map(joined, week["rows"]) for k, v in row.items() if k != "period" and v not in ("—", "")]
+    return [v for row in map(joined, week["rows"]) for k, v in row.items() if k != "day" and v not in ("—", "")]
 
 
 def test_step_3_leads_to_subjects_and_with_none_yet_step_4_asks_for_them(screen_on):

@@ -728,19 +728,30 @@ def _slot(cell, room=None, names=None):
     return ("⚠️ " if cell["kind"] == "clash" else "") + cell["subject"], " · ".join(p for p in (who, where) if p)
 
 
-def week_rows(grid, room=None):
-    """The rows of one section's week (from grid_view.section_grid): a row per period, a break row in each gap, days across.
-    Each value has its small second line under `<field>_sub`. `room`: the section's home room, shown in its empty slots."""
-    rows = []
+def week_columns(grid):
+    """The columns of one section's week: Day, then a column for each period (P1 08:30–09:30), with a column for each break
+    in its gap (Tea 10:30–10:45). Fields: "day", "P<n>" for a period, "b<n>" for the break before period n."""
+    columns = [{"header": "Day", "field": "day"}]
     for n, p in enumerate(grid["periods"]):
         if p.get("break_before"):
             before = grid["periods"][n - 1]["end"]
             name = break_name(before, p["start"], grid.get("break_names"))
-            rows.append({"period": "Tea" if name == "Tea break" else name, "period_sub": f"{before}–{p['start']}",
-                         **{k: "" for d in grid["days"] for k in (d, f"{d}_sub")}})
-        row = {"period": f"P{p['number']}", "period_sub": f"{p['start']}–{p['end']}"}
-        for d in grid["days"]:
-            row[d], row[f"{d}_sub"] = _slot(grid["cells"][d][p["number"]], room, grid.get("teacher_names"))
+            columns.append({"header": f"{'Tea' if name == 'Tea break' else name} {before}–{p['start']}", "field": f"b{p['number']}"})
+        columns.append({"header": f"P{p['number']} {p['start']}–{p['end']}", "field": f"P{p['number']}", "subtitleField": f"P{p['number']}_sub"})
+    return columns
+
+
+def week_rows(grid, room=None):
+    """The rows of one section's week (from grid_view.section_grid): a row for each day, the periods and breaks across (see
+    week_columns). Each value has its small second line under `<field>_sub`. `room`: the section's home room, shown in its
+    empty slots."""
+    rows = []
+    for d in grid["days"]:
+        row = {"day": d}
+        for n, p in enumerate(grid["periods"]):
+            if p.get("break_before"):
+                row[f"b{p['number']}"] = ""
+            row[f"P{p['number']}"], row[f"P{p['number']}_sub"] = _slot(grid["cells"][d][p["number"]], room, grid.get("teacher_names"))
         rows.append(row)
     return rows
 
@@ -750,8 +761,7 @@ def week_tabs(s, grids, homes=None, active=""):
     comps, tabs = [], []
     for i, grid in enumerate(grids):
         comps.append({"id": f"{s}-w{i}", "component": "DataTable", "rows": week_rows(grid, (homes or {}).get(grid["section"])),
-                      "columns": [{"header": h, "field": f, "subtitleField": f"{f}_sub"}
-                                  for h, f in [("Period", "period")] + [(d, d) for d in grid["days"]]]})
+                      "columns": week_columns(grid)})
         comps.append({"id": f"{s}-tab{i}", "component": "MaterialTab", "label": grid["section"], "children": [f"{s}-w{i}"]})
         tabs.append(f"{s}-tab{i}")
     if not tabs:

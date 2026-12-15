@@ -116,8 +116,8 @@ def test_breaks_are_rows_with_their_own_names_shown_in_every_week(screen_on):
     day = table_rows(answer)
     assert ("☕ Snacks", "10:30", "10:50") in day and ("🍽 Lunch", "12:50", "13:30") in day  # a blank name: Lunch for 30 minutes or more
     week = tab_list(comps_of(a2ui_messages(turn(context, "step3_start", {}))))[0]
-    rows = next(c for c in comps_of(a2ui_messages(turn(context, "step3_start", {}))) if c["id"] == week["child"])["rows"]
-    assert [(r["period"], r["period_sub"]) for r in rows][2] == ("Snacks", "10:30–10:50")
+    columns = next(c for c in comps_of(a2ui_messages(turn(context, "step3_start", {}))) if c["id"] == week["child"])["columns"]
+    assert [c["header"] for c in columns][3] == "Snacks 10:30–10:50"
     form = model_of(a2ui_messages(turn(context, "step2_change", {})))["step2"]
     assert (form["s3"], form["b3"], form["n3"]) == ("10:30", True, "Snacks") and (form["n6"], form["b6"]) == ("Lunch", True)
 

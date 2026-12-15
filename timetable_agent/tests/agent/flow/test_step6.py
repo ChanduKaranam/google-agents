@@ -31,7 +31,7 @@ def weeks(answer):
 
 
 def cells(rows):
-    return [v for r in map(joined, rows) for k, v in r.items() if k != "period" and v not in ("—", "")]
+    return [v for r in map(joined, rows) for k, v in r.items() if k != "day" and v not in ("—", "")]
 
 
 def placed(count="2"):
@@ -279,12 +279,12 @@ def test_a_class_moved_in_the_chat_shows_in_the_panel_survives_a_redraw_and_can_
     done = agent_tools.put_class("1CSE01", "Maths", day, f"P{period}", context)
     assert done["ok"] and "Maths moved" in done["done"]
     answer = callbacks.draw_screen(context)
-    row = next(r for r in weeks(answer)["1CSE01"] if r["period"] == f"P{period}")
-    assert row[day] == "Maths" and any("change of yours" in t for t in texts(answer))
+    row = next(r for r in weeks(answer)["1CSE01"] if r["day"] == day)
+    assert row[f"P{period}"] == "Maths" and any("change of yours" in t for t in texts(answer))
     again = turn(context, "step4_start", {})  # placed again from the subjects: the change is kept
-    assert next(r for r in weeks(again)["1CSE01"] if r["period"] == f"P{period}")[day] == "Maths"
+    assert next(r for r in weeks(again)["1CSE01"] if r["day"] == day)[f"P{period}"] == "Maths"
     back = turn(context, "step4_undo", {})
-    assert next(r for r in weeks(back)["1CSE01"] if r["period"] == f"P{period}")[day] != "Maths"
+    assert next(r for r in weeks(back)["1CSE01"] if r["day"] == day)[f"P{period}"] != "Maths"
     assert not context.state["class_changes"]
     assert not agent_tools.put_class("1CSE09", "Maths", day, "P1", context)["ok"]
 

@@ -203,7 +203,13 @@ def two_sections(docs):
 def week_of(answer, code="1CSE01"):
     comps = {c["id"]: c for c in comps_of(a2ui_messages(answer))}
     child = next(t["child"] for t in tab_list(comps) if t["title"] == code)
-    return {r["period"]: joined(r) for r in comps[child]["rows"]}
+    return {r["day"]: joined(r) for r in comps[child]["rows"]}
+
+
+def break_headers(answer, code="1CSE01"):
+    comps = {c["id"]: c for c in comps_of(a2ui_messages(answer))}
+    child = next(t["child"] for t in tab_list(comps) if t["title"] == code)
+    return [c["header"] for c in comps[child]["columns"]]
 
 
 def checks(answer):
@@ -220,8 +226,8 @@ def test_an_opened_timetable_shows_the_week_with_short_labels_and_no_save_until_
     menu = next(c for c in comps_of(a2ui_messages(answer)) if c["component"] == "MaterialMenu")
     assert [o["label"] for o in menu["options"]] == ["Subjects", "Rooms", "Teachers"]
     week = week_of(answer)
-    assert week["P1"]["Mon"] == "Maths · Sample One · A901" and week["Tea"]["period"] == "Tea · 10:30–10:45"
-    assert week["P3"]["Wed"] == "C programming lab · Sample One, Sample Two · B1 L1, B2 L2"
+    assert week["Mon"]["P1"] == "Maths · Sample One · A901" and "Tea 10:30–10:45" in break_headers(answer)
+    assert week["Wed"]["P3"] == "C programming lab · Sample One, Sample Two · B1 L1, B2 L2"
     saved = turn(context, "step7_save", {})
     assert buttons(saved) == ["home_list", "step7_publish"] and pills(saved)[0] == "Draft v4"
 
@@ -259,7 +265,7 @@ def test_a_class_moved_by_typing_changes_only_that_section_and_can_be_undone(scr
     done = agent_tools.put_class("1CSE02", "Maths", "Fri", "P3", context)
     assert done["ok"] and done["broken"] == [] and "Save draft" in done["next"]
     answer = callbacks.draw_screen(context)
-    assert week_of(answer, "1CSE02")["P3"]["Fri"] == "Maths · Sample One · A902" and week_of(answer, "1CSE02")["P2"]["Thu"] == "—"
+    assert week_of(answer, "1CSE02")["Fri"]["P3"] == "Maths · Sample One · A902" and week_of(answer, "1CSE02")["Thu"]["P2"] == "—"
     assert week_of(answer) == week_of(first)  # the other section is as it was
     assert next(c for c in comps_of(a2ui_messages(answer)) if c["component"] == "MaterialTabs")["activeTab"] == 1  # the changed one is shown
     assert buttons(answer) == ["home_list", "step7_undo", "step7_save", "step7_publish"] and pills(answer)[0] == "Not saved"
@@ -285,7 +291,7 @@ def test_a_move_onto_a_time_the_teacher_is_busy_is_said_listed_and_blocks_publis
     order = next(c["children"] for c in comps_of(a2ui_messages(answer)) if body["id"] in (c.get("children") or []))
     assert order[-1] == body["id"] and order[-3].endswith("-tabs")  # on the screen, right under the weeks
     assert "Clashes (1)" in texts(answer) and [c["field"] for c in body["columns"]] == ["what"]  # one kind: no Kind column
-    assert week_of(answer, "1CSE02")["P1"]["Mon"] == "⚠️ Maths · Sample One · A902"
+    assert week_of(answer, "1CSE02")["Mon"]["P1"] == "⚠️ Maths · Sample One · A902"
     assert buttons(turn(context, "step7_publish", {})) == ["step7_start"]  # no Confirm publish
 
 
@@ -293,7 +299,7 @@ def test_a_class_keeps_its_own_room_when_free_and_the_library_never_clashes(scre
     context, _ = opened(memory_docs)
     done = agent_tools.put_class("1CSE01", "Maths", "Thu", "P1", context, from_day="Tue")
     assert done["ok"] and done["broken"] == []
-    assert "Sample One" in week_of(callbacks.draw_screen(context))["P1"]["Thu"]
+    assert "Sample One" in week_of(callbacks.draw_screen(context))["Thu"]["P1"]
     from timetable_builder.engine.scheduling.checker import check
     at = {"day": "Mon", "periods": [1], "start": "08:30", "end": "09:30", "rooms": [{"roomId": "A1"}]}
     weeks = {"S1": {"classes": [{**at, "subjectId": "LIB"}]}, "S2": {"classes": [{**at, "subjectId": "MAT"}]}}
@@ -318,7 +324,7 @@ def test_a_moved_class_goes_to_another_of_its_sections_rooms_when_its_classroom_
     turn(context, "home_open", {"key": KEY})
     context.state["homes"] = {**context.state["homes"], "1CSE01": "A901"}
     assert agent_tools.put_class("1CSE01", "Maths", "Thu", "P1", context, from_day="Tue")["broken"] == []
-    assert week_of(callbacks.draw_screen(context))["P1"]["Thu"] in ("Maths · Sample One · A904",)
+    assert week_of(callbacks.draw_screen(context))["Thu"]["P1"] in ("Maths · Sample One · A904",)
 
 
 def test_a_class_pushed_out_does_not_go_where_its_teacher_is_busy(screen_on, memory_docs):
@@ -332,7 +338,7 @@ def test_a_class_pushed_out_does_not_go_where_its_teacher_is_busy(screen_on, mem
     turn(context, "home_open", {"key": KEY})
     done = agent_tools.put_class("1CSE02", "English", "Thu", "P2", context)  # Maths is pushed out; Mon P1 is free, but F1 is in 1CSE01
     assert done["ok"] and done["broken"] == []
-    assert week_of(callbacks.draw_screen(context), "1CSE02")["P1"]["Mon"] == "—"
+    assert week_of(callbacks.draw_screen(context), "1CSE02")["Mon"]["P1"] == "—"
 
 
 def busy_teacher(docs, day, periods):
@@ -353,7 +359,7 @@ def test_any_time_that_day_takes_a_time_the_teacher_is_free(screen_on, memory_do
     done = agent_tools.put_class("1CSE02", "Maths", "Friday", "", context)
     assert done["ok"] and done["broken"] == []
     answer = callbacks.draw_screen(context)
-    assert "Maths" in week_of(answer, "1CSE02")["P4"]["Fri"] and pills(answer)[1] == "No clashes" and week_of(answer) == week_of(first)
+    assert "Maths" in week_of(answer, "1CSE02")["Fri"]["P4"] and pills(answer)[1] == "No clashes" and week_of(answer) == week_of(first)
     assert len(context.state["edits"]) == 1  # the times it tried are not changes
     assert week_of(turn(context, "step7_undo", {}), "1CSE02") == week_of(first, "1CSE02")
 

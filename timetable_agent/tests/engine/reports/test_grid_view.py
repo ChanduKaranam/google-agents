@@ -73,12 +73,18 @@ def test_an_unknown_section_is_an_error():
         raise AssertionError("expected KeyError")
 
 
-def test_the_text_grid_is_a_table_with_a_row_for_each_period_and_a_column_for_each_day():
+def test_the_text_grid_is_a_table_with_a_row_for_each_day_and_a_column_for_each_period():
     d, tt = built()
-    lines = grid_text(section_grid(d, tt, "1CSE01")).splitlines()
-    assert lines[0].startswith("| Period") and "Mon" in lines[0] and "Fri" in lines[0]
-    assert len(lines) == 2 + 6 and lines[1].startswith("|---")
-    assert any("PHYL" in line for line in lines) and any("08:30" in line for line in lines)
+    grid = section_grid(d, tt, "1CSE01")
+    lines = grid_text(grid).splitlines()
+    assert lines[0].startswith("| Day |") and "P1 08:30" in lines[0] and "Mon" not in lines[0]
+    assert len(lines) == 2 + len(grid["days"]) and lines[1].startswith("|---")
+    assert [line.split("|")[1].strip() for line in lines[2:]] == grid["days"]
+    assert lines[0].count("|") == len(grid["periods"]) + 2 and all(line.count("|") == lines[0].count("|") for line in lines)
+    from timetable_builder.engine.reports.grid_view import _text
+    for line, day in zip(lines[2:], grid["days"]):  # each day's row holds that day's own cells, in period order
+        assert [c.strip() for c in line.split("|")[2:-1]] == [_text(grid["cells"][day][p["number"]]) for p in grid["periods"]]
+    assert any("PHYL" in line for line in lines)
 
 
 def test_the_input_is_never_changed():
