@@ -112,10 +112,3 @@ def carry_skips(sections, subjects, renamed=(), added=()):
         skips = [n for n in dict.fromkeys(skips) if str(n).casefold() in there]
         made.append({**{k: v for k, v in r.items() if k != "skips"}, **({"skips": skips} if skips else {})})
     return made
-
-
-def after_lunch_line(state, timetable, why=""):
-    """["🧪 Labs after lunch: 18 of 35. ..."], or [] when there are no labs (or no lunch break). `why`: said when some are not."""
-    from timetable_builder.engine.scheduling.rules import labs_after_lunch
-    done, total = labs_after_lunch(data_of(state).get("time_grid"), chosen_sections(state), timetable)
-    return [f"🧪 Labs after lunch: {done} of {total}." + (f" {why}" if why and done < total else "")] if total else []

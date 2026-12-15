@@ -228,7 +228,7 @@ class FakeUnderstand:
         self.asked.append(prompt)
         if isinstance(self.reply, Exception):
             raise self.reply
-        return self.reply
+        return self.reply.pop(0) if isinstance(self.reply, list) else self.reply
 
 
 def _alias_state(monkeypatch, reply):
@@ -282,11 +282,11 @@ def test_new_rooms_are_checked_first_and_saving_writes_rooms_and_each_department
     assert form_rows(form) == [("CSE", "Problem solving using C lab", "A922", ""), ("CSE", "Problem solving using C lab", "A905", ""),
                                ("CSE", "Mathematics lab", "A1007", ""), ("CSE", "Classroom", "A901", "60")]
     v = form_values(form)
-    v.update({"s1": "30", "x2": True, "d5": "CSE", "l5": "Problem solving using C lab", "r5": "B100", "s5": "30"})
+    v.update({"s1": "30", "s3": "30", "x2": True, "d5": "CSE", "l5": "Problem solving using C lab", "r5": "B100", "s5": "30"})
     more = turn(context, "step5_add", v)  # more rows keep what was typed
     assert form_rows(more)[-1] == ("CSE", "Problem solving using C lab", "B100", "30")
     answer = turn(context, "step5_rooms", form_values(more))
-    assert "Rooms saved: 2 added or changed, 1 removed" in answer.parts[0].text and context.state["homes"] == {"1CSE01": "A901"}
+    assert "Rooms saved: 3 added or changed, 1 removed" in answer.parts[0].text and context.state["homes"] == {"1CSE01": "A901"}
     data = agent_state.data_of(context.state)
     saved = {r["room"]: r for r in data["rooms"]}
     assert "A905" not in saved and saved["A922"]["seats"] == 30 and saved["B100"]["type"] == "lab" and "A300" in saved
@@ -309,13 +309,163 @@ def test_the_ai_is_never_offered_a_lab_the_file_already_names(monkeypatch):
     state, ai, data = _alias_state(monkeypatch, '{"matches": [{"n": 1, "subject": "Problem solving using C lab"}]}')
     data["labs"] = LABS[:2] + [{"lab_name": "BECL LAB", "short_name": "BECL", "programme": "CSE", "rooms": ["A201"]}]
     aliases, found = lab_aliases(state)  # CSE's labs all have their own names in the file (PSCL, MATHEMATICS)
-    assert ai.asked == [] and found == [] and aliases == {"cse|becl lab": ""}
+    assert found == [] and aliases["cse|becl lab"] == ""  # no CSE subject for it: only its full name is asked (below)
+    assert len(ai.asked) == 1 and "BECL" in ai.asked[0].split("LAB SUBJECTS:")[0] and "PSCL" not in ai.asked[0].split("LAB SUBJECTS:")[0]
 
 
-def test_the_rooms_step_says_how_many_labs_are_after_lunch(screen_on):
+# --- a short name in the file is shown by its full name, from the lab subjects of any department ----------------------
+
+FULL = "Basics of Electronic engineering lab"
+
+
+def _short_state(monkeypatch, reply):
+    state, ai, data = _alias_state(monkeypatch, reply)
+    data["labs"] = LABS[:2] + [{"lab_name": "BECL LAB", "short_name": "BECL", "programme": "CSE", "rooms": ["A201", "A204"]}]
+    return state, ai, data
+
+
+def _lab_names(data, aliases):
+    from timetable_builder.agent.steps.step5 import room_plan
+    return [(r["department"], r["lab"], r["room"], r["kind"]) for r in room_plan(data, SCOPE, aliases)]
+
+
+def test_a_short_lab_name_with_no_subject_of_its_department_gets_the_full_name_from_another(monkeypatch):
+    from timetable_builder.agent.steps.step5 import lab_aliases
+    state, ai, data = _short_state(monkeypatch, f'{{"names": [{{"n": 1, "subject": "{FULL.lower()}"}}]}}')
+    aliases, found = lab_aliases(state)
+    assert found == [f"BECL LAB (CSE) → {FULL}"] and len(ai.asked) == 1
+    assert FULL in ai.asked[0].split("LAB SUBJECTS:")[1]  # the ECE lab subject is offered as a full name
+    rows = _lab_names(data, aliases)
+    assert ("CSE", FULL, "A201", "other") in rows and ("CSE", FULL, "A204", "other") in rows
+    assert not any(r[1].startswith("BECL") for r in rows)  # it is still not a CSE subject, so still "matches no subject here"
+    assert lab_aliases(state) == (aliases, []) and len(ai.asked) == 1  # kept: not asked again
+
+
+def test_the_full_name_can_come_from_a_department_that_is_not_being_built(monkeypatch):
+    from timetable_builder.agent.steps.step5 import lab_aliases, room_plan
+    state, ai, data = _short_state(monkeypatch, f'{{"names": [{{"n": 1, "subject": "{FULL}"}}]}}')
+    state["scope"] = {**SCOPE, "branches": ["CSE"]}  # only CSE: the ECE lab subject is in the file, not in this scope
+    aliases, found = lab_aliases(state)
+    assert found == [f"BECL LAB (CSE) → {FULL}"] and FULL in ai.asked[0].split("LAB SUBJECTS:")[1]
+    assert ("CSE", FULL, "A201") in [(r["department"], r["lab"], r["room"]) for r in room_plan(data, state["scope"], aliases)]
+
+
+def test_a_full_name_that_is_not_a_lab_subject_in_the_file_is_not_used(monkeypatch):
+    from timetable_builder.agent.steps.step5 import lab_aliases
+    state, ai, data = _short_state(monkeypatch, '{"names": [{"n": 1, "subject": "Basics of Electrical engineering lab"}]}')  # not in the file
+    aliases, found = lab_aliases(state)
+    assert found == [] and ("CSE", "BECL LAB", "A201", "other") in _lab_names(data, aliases)
+
+
+def test_without_the_ai_a_short_name_stays_and_is_asked_next_time(monkeypatch):
+    from timetable_builder.agent.steps.step5 import lab_aliases
+    state, ai, data = _short_state(monkeypatch, RuntimeError("no AI"))
+    aliases, found = lab_aliases(state)
+    assert found == [] and not any(k.startswith("full|") for k in aliases) and ("CSE", "BECL LAB", "A201", "other") in _lab_names(data, aliases)
+    ai.reply = f'{{"names": [{{"n": 1, "subject": "{FULL}"}}]}}'
+    assert lab_aliases(state)[1] == [f"BECL LAB (CSE) → {FULL}"]
+
+
+def test_a_short_name_of_a_department_with_the_subject_is_matched_and_another_gets_the_full_name(monkeypatch):
+    from timetable_builder.agent.steps.step5 import lab_aliases
+    state, ai, data = _alias_state(monkeypatch, [f'{{"matches": [{{"n": 1, "subject": "{FULL}"}}]}}', f'{{"names": [{{"n": 1, "subject": "{FULL}"}}]}}'])
+    data["labs"] = LABS[:2] + [{"lab_name": "BECL LAB", "short_name": "BECL", "programme": p, "rooms": ["A201"]} for p in ("ECE", "CSE")]
+    aliases, found = lab_aliases(state)
+    assert len(ai.asked) == 2 and found == [f"BECL LAB → {FULL}", f"BECL LAB (CSE) → {FULL}"]
+    rows = _lab_names(data, aliases)
+    assert ("ECE", FULL, "A201", "subject") in rows and ("CSE", FULL, "A201", "other") in rows and not any(r[1] == "BECL LAB" for r in rows)
+
+
+def test_saving_the_rooms_writes_the_full_lab_name(screen_on):
+    context = ready(count="1")
+    context.state["lab_aliases"] = {"full|cse|becl lab": FULL, "cse|becl lab": ""}
+    subjects = [r for r in agent_state.data_of(context.state).get("subjects") or [] if r.get("type") != "lab"] + SUBJECTS[:1]
+    context.state["inputs"] = combine_inputs.replace_kinds(
+        context.state["inputs"], {"rooms": [{"room": "A901", "type": "classroom", "department": "CSE", "seats": 70}, {"room": "A201", "type": "lab", "seats": 30}],
+                                  "labs": [{"lab_name": "BECL LAB", "short_name": "BECL", "programme": "CSE", "rooms": ["A201"]}], "subjects": subjects}, "file")
+    agent_state.save_all(context.state)
+    form = turn(context, "step5_start", {})
+    assert ("CSE", FULL, "A201", "30") in form_rows(form)
+    turn(context, "step5_rooms", form_values(form))
+    names = [l["lab_name"] for l in agent_state.data_of(context.state)["labs"]]
+    assert FULL in names and "BECL LAB" not in names
+
+
+def test_the_steps_do_not_say_how_many_labs_are_after_lunch(screen_on):
     from support.flow import subjects
     context = ready(count="1")
     lines = lambda answer: " ".join(str(c.get("text", "")) for c in comps_of(a2ui_messages(answer)))  # noqa: E731
-    assert "Labs after lunch: 1 of 1." in lines(turn(context, "step4_subjects", subjects(("Maths", "3", "theory"), ("C lab", "2", "lab"))))
+    four = turn(context, "step4_subjects", subjects(("Maths", "3", "theory"), ("C lab", "2", "lab")))
+    assert "after lunch" not in lines(four) and "after lunch" not in four.parts[0].text
     answer = turn(context, "step5_rooms", rooms(("A101", "60", "classroom"), ("L1", "60", "lab")))
-    assert "Labs after lunch: " in lines(answer)
+    assert "after lunch" not in lines(answer) and "after lunch" not in answer.parts[0].text
+
+
+# --- seats must be given for every room before step 6 -------------------------------------------------------------
+
+def test_saving_rooms_without_seats_stops_and_names_them(screen_on):
+    context = ready(count="2")
+    answer = turn(context, "step5_rooms", rooms(("A101", "60", "classroom"), ("A102", "", "classroom"), ("L1", "", "lab")))
+    said = " ".join(texts(answer)) + answer.parts[0].text
+    assert "A102" in said and "L1" in said and "A101" not in said.split("no seats")[-1]  # only the rooms without seats are named
+    assert "seats" in said and "Save and next" in said
+    assert not context.state.get("rooms_ok") and "homes" not in context.state and context.state["step"] == 5
+    assert sorted(r[2] for r in form_rows(answer)) == ["A101", "A102", "L1"]  # the form comes back, what was typed is kept
+    assert "step5_rooms" in [c["action"]["event"]["name"] for c in comps_of(a2ui_messages(answer)) if c["component"] == "Button"]
+
+
+def test_the_rooms_can_be_saved_once_every_room_has_seats(screen_on):
+    context = ready(count="2")
+    blocked = turn(context, "step5_rooms", rooms(("A101", "60", "classroom"), ("A102", "", "classroom")))
+    fixed = approve(context, blocked, s2="65")  # the form keeps what was typed; only the missing seats are added
+    assert context.state["rooms_ok"] and set(context.state["homes"].values()) == {"A101", "A102"}
+    assert "Every section has its own classroom" in fixed.parts[0].text
+
+
+def test_a_labs_own_seat_limit_counts_as_seats_given(screen_on):
+    from timetable_builder.agent.steps.step5 import seats_missing
+    context = ready(count="1")
+    data = agent_state.data_of(context.state)
+    subjects = [r for r in data.get("subjects") or [] if r.get("type") != "lab"] + SUBJECTS[:1]
+    labs = [{"lab_name": "PSCL LAB", "short_name": "PSCL", "programme": "CSE", "rooms": ["A922"], "batch_limit": 30}]
+    context.state["inputs"] = combine_inputs.replace_kinds(
+        context.state["inputs"], {"rooms": [{"room": "A922", "type": "lab"}, {"room": "A901", "type": "class", "department": "CSE", "seats": 60}],
+                                  "labs": labs, "subjects": subjects}, "file")
+    agent_state.save_all(context.state)
+    assert seats_missing(context.state) == []
+
+
+def test_more_than_five_rooms_without_seats_are_counted(screen_on):
+    context = ready(count="1")
+    answer = turn(context, "step5_rooms", rooms(*[(f"R{n}", "", "classroom") for n in range(1, 9)]))
+    said = " ".join(texts(answer)) + answer.parts[0].text
+    assert "8 rooms" in said and "R1" in said and "R5" in said and "R6" not in said and "3 more" in said
+    assert not context.state.get("rooms_ok")
+
+
+def test_keep_and_continue_on_copied_rooms_also_needs_the_seats(screen_on):
+    context = ready(count="1")
+    data = agent_state.data_of(context.state)
+    context.state["inputs"] = combine_inputs.replace_kinds(
+        context.state["inputs"], {"rooms": [{"room": "A901", "type": "classroom", "department": "CSE", "seats": 70},
+                                            {"room": "A904", "type": "classroom", "department": "CSE"}]}, "file")
+    agent_state.save_all(context.state)
+    answer = turn(context, "step5_keep", {})
+    said = " ".join(texts(answer)) + answer.parts[0].text
+    assert "A904" in said and "A901" not in said.split("no seats")[-1] and not context.state.get("rooms_ok")
+    assert "step6_start" not in [c["action"]["event"]["name"] for c in comps_of(a2ui_messages(answer)) if c["component"] == "Button"]
+
+
+def test_rooms_of_labs_that_match_no_subject_here_do_not_block(screen_on):
+    from timetable_builder.agent.steps.step5 import room_plan, seats_missing
+    context = ready(count="1")
+    subjects = [r for r in agent_state.data_of(context.state).get("subjects") or [] if r.get("type") != "lab"] + SUBJECTS[:1]
+    context.state["inputs"] = combine_inputs.replace_kinds(
+        context.state["inputs"], {"rooms": [{"room": "A901", "type": "classroom", "department": "CSE", "seats": 70}, {"room": "A922", "type": "lab", "seats": 30},
+                                            {"room": "X1", "type": "lab"}],
+                                  "labs": [{"lab_name": "PSCL LAB", "short_name": "PSCL", "programme": "CSE", "rooms": ["A922"]},
+                                           {"lab_name": "Some other lab", "programme": "CSE", "rooms": ["X1"]}], "subjects": subjects}, "file")
+    agent_state.save_all(context.state)
+    plan = room_plan(agent_state.data_of(context.state), context.state["scope"], context.state.get("lab_aliases"))
+    assert ("X1", "other", None) in [(r["room"], r["kind"], r["seats"]) for r in plan]  # it is in the plan, but not this step's
+    assert seats_missing(context.state) == []

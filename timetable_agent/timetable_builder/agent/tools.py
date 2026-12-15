@@ -236,6 +236,21 @@ def same_teacher(name: str, tool_context: ToolContext, saved_id: str = "") -> di
     return {"ok": True, "saved": message}
 
 
+def same_teachers(answers: list[dict], tool_context: ToolContext, all_saved: bool = False) -> dict:
+    """Step 6, several answers to "Is X the saved teacher F012?" in ONE call: answers is [{"name": X as in the faculty list, "saved_id":
+    the ID they chose, or "" when X is a new or different person}, ...], one for every answer they gave (they often give many
+    in one message: never answer only the first). all_saved=True when they say yes to all of them ("all of them are the saved
+    teachers", "they are all existing"): every question with one saved teacher it may mean is answered yes; those with two
+    possible people stay (tell them which, so they can say). Say one short line."""
+    from timetable_builder.agent.steps.people import same_teachers as settle
+    state = tool_context.state
+    if state.get("step") != 6:
+        return {"ok": False, "error": "Only in step 6 (teachers)."}
+    done, failed, left = settle(state, answers, all_saved)
+    state["screen"] = "step6"
+    return {"ok": bool(done) or not failed, "saved": done, "failed": failed, "still_asked": left}
+
+
 def show_timetables(tool_context: ToolContext, branch: str = "") -> dict:
     """The coordinator wants to see the LIST of saved timetables (the one open now is show_this_timetable), go back to the list, or pick another one: the list opens beside the
     chat with an Open button on each. `branch`: only if they named one ("show the CSE timetables"). Say one short line."""

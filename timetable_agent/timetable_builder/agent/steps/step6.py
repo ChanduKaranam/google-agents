@@ -3,7 +3,7 @@ import re
 
 from timetable_builder.agent.panel import reply, show
 from timetable_builder.agent.state import data_of, save_all
-from timetable_builder.agent.steps.common import after_lunch_line, chosen_sections, flow_scope, section_weeks, sections_text
+from timetable_builder.agent.steps.common import chosen_sections, flow_scope, section_weeks, sections_text
 from timetable_builder.agent.steps.guard import earlier_steps_missing
 from timetable_builder.agent.steps.people import add_row, checked_line, elsewhere, link, others, saved_rows
 from timetable_builder.agent.steps.start import ASK, copying
@@ -290,7 +290,7 @@ def step6_check(state, said="", note="", typed=None, asks=()):
                "items": [(d["question"], (typed or {}).get(f"a{i}", "")) for i, d in enumerate(doubts, start=1)]}
     from timetable_builder.agent.steps.step5 import with_rooms
     placed = with_rooms(state)  # with the step 5 rooms
-    lines += after_lunch_line(state, placed, "The others had no free lab room, teacher or time after lunch.") + checked_line(state)
+    lines += checked_line(state)
     weeks = section_weeks(state, placed)
     head = f"Year {scope['year']} · Semester {scope['semester']} · {len(used)} teachers · {len(result['moved'])} classes moved"
     text = (said + " " if said else "") + f"**Step 6:** {note + ' ' if note else ''}{status}"

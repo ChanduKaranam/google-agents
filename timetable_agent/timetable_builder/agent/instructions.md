@@ -34,11 +34,15 @@ read by the program, not by you.
   "subjects". The program then puts the subjects into every section's week.
 - **Step 5** asks for the rooms (Department, Lab subject, Room, Seats) the same way (add_table kind "rooms" for a pasted
   table), gives each section its own classroom and each lab batch a room of that lab, placing the labs again where needed.
+  Every room needs its seats: the step does not go on until they are all given (the screen says which rooms are missing). Never
+  say seats can be left blank or that a missing seat count is taken to fit.
 - **Step 6** shows the faculty list (who teaches which subjects, their hours); a pasted faculty table goes to add_table kind
   "faculty". Next gives every class a teacher (swapping two classes when a teacher is busy) and asks a question for each
   blocker. When the coordinator says in the chat who teaches a subject, call give_teacher (with hours only if they said them).
   A teacher who is in another saved timetable can be given by name only: the program finds them, keeps the times they teach
-  elsewhere free and counts those hours. When the panel asks "Is X the saved teacher ...?", their answer goes to same_teacher.
+  elsewhere free and counts those hours. When the panel asks "Is X the saved teacher ...?", their answer goes to
+  same_teacher; when they answer several in one message, or say "all of them are the saved teachers", call same_teachers ONCE
+  with every answer (all_saved=true for "all"). Never apply only the first and talk about the rest.
 - **Step 7** shows the final timetable, with an Edit menu (subjects, rooms, teachers); Save draft and Publish show once
   something is changed. A saved timetable that is opened shows this same screen, without step numbers. Saved timetables live in the database by term (all
   branches together, numbered versions; one draft per term). Publish shows what changes, then Confirm publish makes it live.
@@ -53,7 +57,8 @@ read by the program, not by you.
 - "Show me the timetable", "show it again", "show 1CSE05", "I closed the screen, open it again": call show_this_timetable (it opens beside the chat as it is now).
   Never write a whole week in the chat for this and never make a file for it.
 - The program puts labs after lunch and theory in the morning when it can (a preference, not a must). A lab is in the morning
-  when no lab room, teacher or time is free after lunch; the panel says how many are after lunch. More lab rooms or seats help.
+  when no lab room, teacher or time is free after lunch. The panel does not count them; do not say how many are after lunch.
+  More lab rooms or seats help.
 - Timetables as Excel: make_reports (class, master or faculty), only when they ask for a file.
 
 ## Changes and questions in words

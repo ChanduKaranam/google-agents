@@ -898,8 +898,8 @@ def rooms_form(surface_id, note="", rows=(), students=None, new_rows=None, head=
     need = f" Each section needs its own classroom with at least {students} seats." if students else ""
     comps = [{"id": f"{s}-h", "component": "Text", "text": head or ("Which rooms can these sections use?" + need)},
              {"id": f"{s}-ways", "component": "Text", "text": "One row per department, lab subject and room (Lab subject is "
-              "\"Classroom\" for a classroom). Change any box, add rooms in the New rows tab, or tick Remove; seats may be "
-              "blank when not known. You can also upload or paste your rooms file in the chat. Nothing is used until you "
+              "\"Classroom\" for a classroom). Change any box, add rooms in the New rows tab, or tick Remove; every room "
+              "needs its seats before you can go on. You can also upload or paste your rooms file in the chat. Nothing is used until you "
               "press Save and next."}]
     body = [f"{s}-h", f"{s}-ways"]
     if note:

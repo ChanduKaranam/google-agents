@@ -54,7 +54,8 @@ def test_step_3_leads_to_subjects_and_with_none_yet_step_4_asks_for_them(screen_
 def test_typed_subjects_fill_every_section_week(screen_on):
     context = ready(count="2")
     answer = turn(context, "step4_subjects", subjects(("Maths", "3", "theory"), ("Physics", "2", "theory"), ("Physics lab", "2", "lab")))
-    assert "Saved 3 subjects" in answer.parts[0].text and "Every subject has its periods" in answer.parts[0].text
+    assert "Saved 3 subjects" in answer.parts[0].text and "Every subject has its periods" not in answer.parts[0].text
+    assert "3 subjects (2 theory, 1 lab)" in answer.parts[0].text  # the step line is the subjects against the week
     shown = weeks(answer)
     assert list(shown) == ["1CSE01", "1CSE02"]
     for week in shown.values():

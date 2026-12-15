@@ -161,7 +161,7 @@ def _step5(state):
     empty = [f"{r['department']} {r['lab']}" for r in plan if not r["room"]]
     lines = [f"⚠️ No room is given for {', '.join(empty)}. Press Change to add one."] if empty else []
     if any(r["room"] and not r["seats"] for r in plan):
-        lines.append("⚠️ Some rooms have no seats given, so I take them to fit. Press Change to give the seats.")
+        lines.append("⚠️ Some rooms have no seats given. Press Change to give them: I cannot go on without the seats.")
     count = lambda n, word: f"{n} {word}{'s' if n != 1 else ''}"  # noqa: E731
     return f"{count(len(rooms - labs), 'classroom')}, {count(len(labs), 'lab room')}", lines, {
         "columns": _columns(("Room", "room"), ("Used for", "lab"), ("Department", "department"), ("Seats", "seats")),

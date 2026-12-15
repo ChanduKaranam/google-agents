@@ -30,7 +30,7 @@ runner = Runner(
 )
 
 card = AgentCard(
-    name="timetable_builder",
+    name="timetable_studio",
     description="See, change and build university timetables, with the screens beside the chat.",
     url=URL,
     version="0.2.0",

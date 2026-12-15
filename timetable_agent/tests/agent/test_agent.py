@@ -23,7 +23,7 @@ from support.fixture_files import write_converted_file  # noqa: E402
 
 EXPECTED = {"new_timetable", "keep_data", "open_data_screen", "set_scope", "add_sections", "add_table", "show_checklist", "make_review_file", "show_data", "answer_list",
             "doubt_details", "resolve_conflict", "answer_doubt", "give_teacher", "put_class", "undo_class_change", "make_reports", "change_data", "look_up", "show_this_timetable", "show_timetables", "open_timetable",
-            "show_teachers", "free_rooms", "same_teacher"}
+            "show_teachers", "free_rooms", "same_teacher", "same_teachers"}
 
 
 def next_turn(context):

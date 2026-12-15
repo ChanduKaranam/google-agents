@@ -248,6 +248,47 @@ def test_another_department_or_a_close_spelling_is_asked_and_either_answer_works
     assert not agent_tools.same_teacher("Teacher One", context, saved_id="F999")["ok"]
 
 
+def test_several_answers_at_once_are_all_applied(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, answer = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
+    assert len([t for t in texts(answer) if t.startswith("❓")]) == 2
+    done = agent_tools.same_teachers([{"name": "Teacher Tow", "saved_id": "t002"}, {"name": "Teacher One", "saved_id": ""}], context)
+    assert done["ok"] and len(done["saved"]) == 2 and not done["failed"] and done["still_asked"] == 0
+    assert not any(t.startswith("❓") for t in texts(callbacks.draw_screen(context)))
+    assert people(context)["Teacher Two"]["faculty_id"] == "T002" and people(context)["Teacher One"]["faculty_id"] not in ("T001", "T002")
+
+
+def test_one_wrong_answer_among_several_does_not_stop_the_others(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
+    done = agent_tools.same_teachers([{"name": "Teacher One", "saved_id": "F999"}, {"name": "Teacher Tow", "saved_id": "T002"},
+                                      {"name": "Nobody Here", "saved_id": ""}], context)
+    assert len(done["saved"]) == 1 and len(done["failed"]) == 2 and done["still_asked"] == 1
+    assert people(context)["Teacher Two"]["faculty_id"] == "T002"
+
+
+def test_all_of_them_accepts_every_question_that_has_one_saved_teacher(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
+    done = agent_tools.same_teachers([], context, all_saved=True)
+    assert done["ok"] and len(done["saved"]) == 2 and done["still_asked"] == 0
+    assert people(context)["Teacher One"]["faculty_id"] == "T001" and people(context)["Teacher Two"]["faculty_id"] == "T002"
+    assert not any(t.startswith("❓") for t in texts(callbacks.draw_screen(context)))
+
+
+def test_all_of_them_still_asks_where_two_saved_teachers_could_be_meant(screen_on, memory_docs):
+    imported(memory_docs)
+    memory_docs.set(f"{TERM}/3/faculty/F2", {"fullName": "Mr. Sample One", "department": "ECE"})
+    context, _ = ece("T1, Sample One, , , Maths, C lab, 12, 12\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
+    done = agent_tools.same_teachers([], context, all_saved=True)
+    assert done["still_asked"] == 1 and any("F1" in t and "F2" in t for t in texts(callbacks.draw_screen(context)) if t.startswith("❓"))
+
+
+def test_the_several_answers_tool_works_only_in_step_6(screen_on, memory_docs):
+    context = Context(says="hi")
+    assert not agent_tools.same_teachers([], context, all_saved=True)["ok"]
+
+
 def test_two_saved_teachers_with_one_name_are_asked_about(screen_on, memory_docs):
     imported(memory_docs)
     memory_docs.set(f"{TERM}/3/faculty/F2", {"fullName": "Mr. Sample One", "department": "ECE"})

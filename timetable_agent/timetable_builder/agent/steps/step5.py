@@ -3,7 +3,7 @@ import re
 
 from timetable_builder.agent.panel import reply, show
 from timetable_builder.agent.state import data_of, save_all
-from timetable_builder.agent.steps.common import after_lunch_line, chosen_sections, classrooms_of, room_rows, section_weeks, sections_text
+from timetable_builder.agent.steps.common import chosen_sections, classrooms_of, room_rows, section_weeks, sections_text
 from timetable_builder.agent.steps.guard import earlier_steps_missing
 from timetable_builder.agent.steps.start import check_screen, keep, waiting
 from timetable_builder.engine.data import combine_inputs
@@ -35,11 +35,33 @@ def step5_reply(state, name, context):
     return _rooms_kept(state, save_room_rows(state, rows, removed))
 
 
+def seats_missing(state):
+    """The rooms of this step with no seats given, in the order shown (a lab's own seat limit counts as given; a lab room of
+    another department's lab that matches no subject here is not this step's)."""
+    plan = room_plan(data_of(state), state["scope"], state.get("lab_aliases"))
+    return list(dict.fromkeys(r["room"] for r in plan if r["room"] and r["kind"] != "other" and not r["seats"]))
+
+
+def _seats_needed(names):
+    """The line that stops step 5 until every room has its seats."""
+    shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    count = f"{len(names)} room{'s' if len(names) != 1 else ''}"
+    return (f"⚠️ I cannot go on yet: {count} {'have' if len(names) != 1 else 'has'} no seats given ({shown}). The seats decide which "
+            "classroom each section gets and how many batches each lab has. Give the seats of every room, then press **Save and next**. "
+            "You can also say it in the chat, for example \"30 seats for all labs\".")
+
+
 def _rooms_kept(state, said):
-    """The rooms are right: use them, placing the labs again where their batches have rooms."""
+    """The rooms are right: use them, placing the labs again where their batches have rooms. Not until every room has seats,
+    except for a saved timetable being edited (step 7): it is already built, and its rooms may never have had seats."""
+    editing = (state.get("version") or {}).get("opened") and state.get("teacher_timetable")
+    missing = [] if editing else seats_missing(state)
+    if missing:
+        state["rooms_ok"] = False
+        return rooms_check(state, ((said + "\n\n") if said else "") + _seats_needed(missing), form=True)
     keep(state, 5)
     state["rooms_ok"] = True
-    if (state.get("version") or {}).get("opened") and state.get("teacher_timetable"):  # a saved timetable: only its rooms change
+    if editing:  # a saved timetable: only its rooms change
         from timetable_builder.agent.steps.step7 import step7_screen
         return step7_screen(state, said)
     from timetable_builder.agent.steps.step4 import place_weeks
@@ -123,7 +145,74 @@ SUBJECTS (department | lab subject):
 """
 
 
+_FULL_NAMES = """A college's rooms file names some labs in short words ("BECL": Basic Electronics Lab). For each SHORT NAME below, give the
+full lab subject name it stands for, from the LAB SUBJECTS list only (it may be a subject of another department: the
+same lab is often taken by several).
+Reply with JSON only: {{"names": [{{"n": <number>, "subject": "<a subject exactly as written in the list, or empty>"}}]}}
+Give an empty subject when none clearly fits. Never invent a name.
+
+SHORT NAMES (number | department | name | short name):
+{labs}
+
+LAB SUBJECTS:
+{subjects}
+"""
+
+
+def _full_key(lab):
+    return "full|" + _alias_key(lab)
+
+
+def full_names(state, data, scope, aliases):
+    """["BECL LAB (CSE) → Basics of Electronic engineering lab", ...] new this time: a Labs-sheet name that no subject of its own
+    department stands for is given its full name by the AI, from the lab subjects of any department (the same lab is taken by
+    several), once; the answer must be a subject name exactly, and is kept in `aliases` under "full|<key>" (so it is not asked
+    again). Names matched to a subject, and names already full, are left. When the AI cannot be asked the names stay short."""
+    import json
+    from timetable_builder.agent import models
+    from timetable_builder.engine.scheduling.subject_placer import branch_subjects, is_lab, label
+    subjects = [s for s in branch_subjects(data, scope) if is_lab(s)]
+    mine = [lab for lab in _shown_labs(data, scope) if _full_key(lab) not in aliases
+            and not any(_same(lab.get("programme"), s.get("programme")) and _matches(lab, s, aliases) for s in subjects)]
+    mine = list({_alias_key(lab): lab for lab in mine}.values())
+    names = list(dict.fromkeys(label(s) for s in data.get("subjects") or [] if is_lab(s)))
+    if not mine or not names:
+        return []
+    labs = "\n".join(f"{i} | {lab.get('programme') or '-'} | {lab.get('lab_name') or '-'} | {lab.get('short_name') or '-'}"
+                     for i, lab in enumerate(mine, start=1))
+    try:
+        text = models.understand(_FULL_NAMES.format(labs=labs, subjects="\n".join(names)))
+        answers = json.loads(re.sub(r"^```(?:json)?|```$", "", str(text).strip()).strip())["names"]
+    except Exception:  # no AI, or a reply that is not the JSON asked for: these names stay short this time
+        return []
+    found = []
+    for m in answers if isinstance(answers, list) else []:
+        try:
+            lab = mine[int(m.get("n")) - 1]
+        except (TypeError, ValueError, AttributeError, IndexError):
+            continue
+        said = str(m.get("subject") or "").strip()
+        fit = next((n for n in names if said and n.casefold() == said.casefold()), "")
+        aliases[_full_key(lab)] = fit
+        if fit:
+            found.append(f"{lab.get('lab_name') or lab.get('short_name')} ({lab.get('programme') or 'all'}) → {fit}")
+    return found
+
+
 def lab_aliases(state):
+    """({lab key: subject label or "", "full|lab key": full name or ""}, ["BECL LAB → Basics of Electronic engineering lab", ...] new
+    this time): the AI matches the Labs-sheet names the program could not to a subject of the same department
+    (_department_matches), then gives the full name to the short names no subject of their department stands for (full_names).
+    Both are checked against the subject list and kept in state["lab_aliases"], so a name is not asked again."""
+    known, found = _department_matches(state)
+    before = len(known)
+    found = found + full_names(state, data_of(state), state["scope"], known)
+    if len(known) != before:
+        state["lab_aliases"] = known
+    return known, found
+
+
+def _department_matches(state):
     """({lab key: subject label or ""}, ["BECL LAB → Basic Electronics lab", ...] new this time): the AI matches the
     Labs-sheet names the program could not (_names_match) to this scope's lab subjects of the same department, once; every
     answer is checked against the subject list and kept in state["lab_aliases"], so a name is not asked again. When the AI
@@ -204,7 +293,7 @@ def room_plan(data, scope, aliases=None):
             out.append({"department": dept, "lab": label(s), "room": "", "seats": None, "kind": "subject"})
     for lab in mine:
         if id(lab) not in used:
-            name = str(lab.get("lab_name") or lab.get("short_name"))
+            name = (aliases or {}).get(_full_key(lab)) or str(lab.get("lab_name") or lab.get("short_name"))  # its full name when the AI gave it
             out += [{"department": str(lab.get("programme") or ""), "lab": name, "room": str(n),
                      "seats": seats(str(n), lab.get("batch_limit")), "kind": "other"} for n in lab.get("rooms") or []]
             linked |= {str(n) for n in lab.get("rooms") or []}
@@ -405,7 +494,7 @@ def step5_result(state, said=""):
     lines += short if short else (["✅ Every lab batch has its own lab room."] if any(
         c.get("type") == "lab" for m in placed.values() for c in m["classes"]) else [])
     from timetable_builder.agent.steps.step7 import room_clash_lines
-    lines += after_lunch_line(state, placed, "The others had no free lab room or no free time after lunch.") + room_clash_lines(state, placed) + checked_line(state)
+    lines += room_clash_lines(state, placed) + checked_line(state)
     weeks = section_weeks(state, placed)
     head = f"Year {scope['year']} · Semester {scope['semester']} · {len(homes)} of {len(sections)} sections have a room"
     text = (said + " " if said else "") + f"**Step 5:** {lines[1]}"

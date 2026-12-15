@@ -38,6 +38,12 @@ def through(context, *actions):
     return answer
 
 
+def seats_given(context, blocked, seats="40"):
+    """Step 5 stopped for seats: type them in every empty Seats box and press Save and next."""
+    name, values = press_form(blocked, "step5_rooms")
+    return turn(context, name, {**values, **{k: seats for k, v in values.items() if re.fullmatch(r"s\d+", k) and not v and values.get("r" + k[1:])}})
+
+
 def test_new_asks_how_to_start_and_both_ways_begin_at_step_1(screen_on, memory_docs):
     imported(memory_docs)
     context = Context()
@@ -87,7 +93,9 @@ def test_each_step_comes_filled_in_and_goes_on_only_when_kept(screen_on, memory_
     assert buttons(through(context, "step4_start"))[0] != "step4_keep"  # asked once
     rooms = through(context, "step5_start")
     assert buttons(rooms) == ["step5_keep", "step5_change"] and {r["room"] for r in rows(rooms)} == {"A901", "A904", "L1", "L2"}
-    assert "step6_start" in buttons(through(context, "step5_keep"))
+    stopped = through(context, "step5_keep")  # none of these rooms has seats: step 5 waits for them
+    assert "step6_start" not in buttons(stopped) and "no seats given" in stopped.parts[0].text and not context.state.get("rooms_ok")
+    assert "step6_start" in buttons(seats_given(context, stopped))
     teachers = through(context, "step6_start")
     assert "Are you okay with this data" in teachers.parts[0].text and "Keep and continue" in texts(teachers)
     assert any("what each teacher teaches in the chosen timetable" in t for t in texts(teachers))
@@ -315,6 +323,9 @@ def test_more_sections_than_classrooms_without_student_numbers_asks_for_no_made_
     context = Context(says="hi")
     turn(context, "home_use", {"key": KEY})
     answer = through(context, "step2_start", "step3_start", "step4_start", "step4_keep", "step5_start", "step5_keep")
+    answer = seats_given(context, answer, "")  # blank again is still blank: nothing moves on
+    assert not context.state.get("rooms_ok")
+    answer = seats_given(context, answer)
     line = next(t for t in texts(answer) if "no classroom" in t)
     assert re.search(r"add \d more classrooms?\.$", line) and "seats" not in line
 

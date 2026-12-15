@@ -113,6 +113,32 @@ def link(state):
             f"Tell me, e.g. \"{row.get('name')} is {ids[0]}\" or \"{row.get('name')} is a new teacher\"." for row, ids in unsure]
 
 
+def pending(state):
+    """[(list row, [saved IDs it may mean])]: the questions link asked that are still open."""
+    book = saved(state)
+    faculty = data_of(state).get("faculty") or []
+    return term_use.match(faculty, book, flow_scope(state))[1] if book and faculty else []
+
+
+def same_teachers(state, answers, accept_all=False):
+    """Several answers at once, each as same_teacher: ([done lines], [lines that did not work], open questions left). One that
+    does not work never stops the others. `accept_all`: every open question with only one saved teacher it may mean is answered
+    yes; a question with two possible people stays for the coordinator (the program cannot know which)."""
+    done, failed = [], []
+
+    def one(name, saved_id):
+        message, ok = same_teacher(state, name, saved_id)
+        (done if ok else failed).append(message)
+
+    for answer in answers or []:
+        one(str((answer or {}).get("name") or ""), str((answer or {}).get("saved_id") or ""))
+    if accept_all:
+        for row, ids in pending(state):
+            if len(ids) == 1:
+                one(str(row.get("name") or ""), ids[0])
+    return done, failed, len(pending(state))
+
+
 def same_teacher(state, name, saved_id):
     """The coordinator's answer to link's question: the list's `name` is the saved teacher `saved_id`, or a new one (""). (message, ok)."""
     from timetable_builder.engine.scheduling.teacher_placer import find_teacher

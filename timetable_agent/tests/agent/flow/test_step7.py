@@ -498,3 +498,12 @@ def test_showing_the_screen_again_is_answered_by_the_program_alone(screen_on, me
     assert not context.actions.skip_summarization  # a section that is not there: the model says so
     agent_tools.show_this_timetable(context)
     assert context.actions.skip_summarization is True
+
+
+def test_editing_the_rooms_of_a_saved_timetable_does_not_ask_for_seats_it_never_had(screen_on, memory_docs):
+    context, first = opened(memory_docs)
+    from timetable_builder.agent.state import data_of
+    assert not all(r.get("seats") for r in data_of(context.state).get("rooms") or [])  # the saved rooms have no seats
+    form = turn(context, "step7_edit", {"what": "rooms"})
+    answer = turn(context, *press_form(form, "step5_rooms"))
+    assert context.state["step"] == 7 and "no seats given" not in " ".join(texts(answer))

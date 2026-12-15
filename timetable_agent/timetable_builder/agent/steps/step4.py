@@ -1,7 +1,7 @@
 """Step 4: the subjects of the chosen branches, placed into each section's week; add, remove, move and undo."""
 from timetable_builder.agent.panel import reply, show
 from timetable_builder.agent.state import data_of, save_all
-from timetable_builder.agent.steps.common import after_lunch_line, chosen_sections, carry_skips, flow_scope, section_weeks, sections_text, subject_groups
+from timetable_builder.agent.steps.common import chosen_sections, carry_skips, flow_scope, section_weeks, sections_text, subject_groups
 from timetable_builder.agent.steps.guard import earlier_steps_missing
 from timetable_builder.agent.steps.start import check_screen, keep, waiting
 from timetable_builder.engine.data import combine_inputs
@@ -180,12 +180,9 @@ def step4_result(state, said=""):
         for (subject, reason), where in groups.items():
             n = len(where)
             lines.append(f"⚠️ {n} class{'es' if n != 1 else ''} of {subject} did not fit in {sections_text(where)}: {reason}.")
-    elif subjects and not missing:
-        lines.append("✅ Every subject has its periods in every section's week.")
     status = lines[-1]
     subjects, taken, groups = subject_groups(sections, subjects)
     lines += groups
-    lines += after_lunch_line(state, timetable)
     lines += _change_lines(state, data, sections, timetable, changed, dropped)
     table = {"columns": [{"header": "Branch", "field": "branch"}, {"header": "Code", "field": "code"},
                          {"header": "Subject", "field": "name"}, {"header": "Type", "field": "type"},
