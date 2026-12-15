@@ -1,15 +1,17 @@
-"""Structural checks for the certification agent placeholder. No network, no LLM calls.
+"""Structural checks for the certification agent. No network, no LLM calls.
 
 Run with: .venv/bin/python test_certification_agent.py
 """
 
 from google.adk.agents import Agent
+from google.adk.tools import BaseTool
 
 from certification_agent import agent as certification_module
+from certification_agent import tools
 
 
 def test_exposes_a_root_agent_for_adk_deploy():
-    # `adk deploy agent_engine` loads `<package>.agent.root_agent`; without it the deploy fails.
+    # `adk deploy` and `main_a2a` load `<package>.agent.root_agent`.
     assert isinstance(certification_module.root_agent, Agent)
     assert certification_module.root_agent.name == "certification_agent"
 
@@ -22,9 +24,16 @@ def test_uses_gemini_3_5_flash_on_the_global_endpoint():
     assert model.api_client._api_client.location == "global"
 
 
-def test_placeholder_has_no_tools_yet():
-    # A placeholder must not claim capabilities it does not have.
-    assert not certification_module.root_agent.tools
+def test_no_gemini_built_in_tool_shares_the_agent_with_function_tools():
+    # CLAUDE.md rule 1: ADK rewrites the request silently and it fails at the API.
+    agent_tools = certification_module.root_agent.tools
+    assert agent_tools and all(callable(t) and not isinstance(t, BaseTool) for t in agent_tools)
+
+
+def test_every_tool_is_registered_once():
+    names = [t.__name__ for t in tools.ALL_TOOLS]
+    assert len(names) == len(set(names))
+    assert [t.__name__ for t in certification_module.root_agent.tools] == names
 
 
 if __name__ == "__main__":
