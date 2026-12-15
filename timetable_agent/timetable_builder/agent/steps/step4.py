@@ -137,7 +137,8 @@ def place_weeks(state):
     if state.get("rooms_ok"):
         from timetable_builder.agent.steps.step5 import lab_rooms_of
         lab_rooms = lab_rooms_of(state) or None
-    result = subject_placer.place_subjects(data, scope, sections, lab_rooms)
+    from timetable_builder.agent.steps.people import others
+    result = subject_placer.place_subjects(data, scope, sections, lab_rooms, (others(state) or {}).get("rooms") or ())
     timetable, changed, dropped = _replay_changes(state, data, scope, sections, result["timetable"])
     state["flow_timetable"] = timetable
     state["teacher_timetable"] = None  # step 6 must be done again on the new weeks

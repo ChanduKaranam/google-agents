@@ -23,9 +23,15 @@ def next_surface(state, name):
     return f"{name}-{state['screen_round']}"
 
 
+def new_tab(state):
+    """The next screen opens in a tab of its own."""
+    state["flow_surface"] = None
+
+
 def show(state, build, whole=False):
     """Draw a step screen. Every step screen goes to ONE panel tab, sent again in full under the same id each time (checked
-    in Gemini Enterprise on 11 Dec 2026: that replaces the tab instead of opening a new one). `whole`: not a step's screen, so
+    in Gemini Enterprise on 11 Dec 2026: that replaces the tab instead of opening a new one). A tab the coordinator has closed is
+    not opened again that way, so a screen they ask for in the chat gets a new one (new_tab). `whole`: not a step's screen, so
     it is drawn as it is even while a saved timetable is open."""
     if not state.get("flow_surface"):
         state["flow_surface"] = next_surface(state, "flow")

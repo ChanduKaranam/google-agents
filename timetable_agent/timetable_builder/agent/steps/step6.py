@@ -5,6 +5,7 @@ from timetable_builder.agent.panel import reply, show
 from timetable_builder.agent.state import data_of, save_all
 from timetable_builder.agent.steps.common import after_lunch_line, chosen_sections, flow_scope, section_weeks, sections_text
 from timetable_builder.agent.steps.guard import earlier_steps_missing
+from timetable_builder.agent.steps.people import add_row, checked_line, elsewhere, link, others, saved_rows
 from timetable_builder.agent.steps.start import ASK, copying
 from timetable_builder.agent.steps.step4 import step4_reply
 from timetable_builder.engine.data import combine_inputs
@@ -30,16 +31,17 @@ def step6_reply(state, name="step6_start", context=None):
 def step6_result(state, said="", note="", typed=None):
     """Step 6's screen as it stands: the faculty list, or the check with its questions."""
     state["step"] = 6
+    asks = link(state)
     if state.get("step6_view") == "check" and data_of(state).get("faculty"):
-        return step6_check(state, said, note, typed)
-    return step6_list(state, said)
+        return step6_check(state, said, note, typed, asks)
+    return step6_list(state, said, asks)
 
 
 def _hours(value):
     return f"{value:g}" if isinstance(value, (int, float)) else "not given"
 
 
-def step6_list(state, said=""):
+def step6_list(state, said="", asks=()):
     """The faculty who teach the chosen subjects: what they teach, their weekly hours, and hours given in the last check."""
     from timetable_builder.engine.scheduling import teacher_placer
     from timetable_builder.engine.scheduling.subject_placer import branch_subjects, label
@@ -53,6 +55,8 @@ def step6_list(state, said=""):
                  "Designation, Theory subjects and Lab subjects (subject codes or names, comma-separated), Theory hours and "
                  "Lab hours a week."]
         lines.append("Or press Add or change teachers to type them.")
+        if saved_rows(state):
+            lines.append("A teacher who already teaches in a saved timetable needs only their name: their ID, and when they are busy, are known.")
         return reply(((said + " ") if said else "") + "**Step 6:** upload or paste the faculty file, or add teachers beside the chat.",
                       show(state, lambda sid: screens.faculty_list(sid, head, lines, ready=False)))
     found = teacher_placer.faculty_for(data, subjects)
@@ -71,14 +75,29 @@ def step6_list(state, said=""):
         load = given.get(str(f.get("faculty_id"))) or {}
         return str((load.get("theory") or 0) + (load.get("lab") or 0))
 
+    away = elsewhere(state)
+    away = {str(f.get("faculty_id")): away[str(f.get("faculty_id"))] for f, _ in found if str(f.get("faculty_id")) in away}
+    lines += list(asks)
+    blank = [f for f, mine in found if any(f"{kind}_hours" in (f.get("taken_as_zero") or []) for _, kind in mine)]
+    if blank:
+        names = [f"{f.get('name')} ({f.get('faculty_id')})" for f in blank]
+        already = any(str(f.get("faculty_id")) in away for f in blank)
+        example = 16 + away.get(str(blank[0].get("faculty_id")), (0, ""))[0]  # on top of what they teach elsewhere
+        lines.append(f"⚠️ Weekly hours are not given for {', '.join(names[:8])}{f' and {len(names) - 8} more' if len(names) > 8 else ''}, so they get no "
+                     f"classes. Tell me, e.g. \"{blank[0].get('faculty_id')} has {example} theory hours\"." + (
+                         " Count the hours of all their timetables together." if already else ""))
+    if away:
+        lines.append(f"🔗 {len(away)} of them already teach{'es' if len(away) == 1 else ''} in other saved timetables: those times are kept free and those hours are counted.")
+
     table = {"columns": [{"header": "Teacher", "field": "id"}, {"header": "Name", "field": "name"},
                          {"header": "Department", "field": "dept"}, {"header": "Teaches", "field": "teaches"},
                          {"header": "Theory h/week", "field": "theory"}, {"header": "Lab h/week", "field": "lab"},
-                         {"header": "Given so far", "field": "given"}],
+                         {"header": "Given so far", "field": "given"}] + ([{"header": "Other timetables", "field": "away"}] if away else []),
              "rows": [{"id": str(f.get("faculty_id")), "name": str(f.get("name") or ""), "dept": str(f.get("department") or ""),
                        "teaches": _with_codes(f, subjects),
-                       "theory": _hours(f.get("theory_hours")), "lab": _hours(f.get("lab_hours")), "given": so_far(f)}
-                      for f, mine in found]}
+                       "theory": _hours(f.get("theory_hours")), "lab": _hours(f.get("lab_hours")), "given": so_far(f),
+                       **({"away": f"{n} ({where})" if n else "—"} if away else {})}
+                      for f, mine in found for n, where in [away.get(str(f.get("faculty_id")), (0, ""))]]}
     if any(f.get("hours_from_week") for f, _ in found):
         lines.insert(1, "The weekly hours are what each teacher teaches in the chosen timetable: it has no hours of its own." if copying(state) else
                      "The weekly hours are what each teacher teaches in this timetable: it was saved without hours.")
@@ -135,11 +154,14 @@ def _save_faculty(state, typed):
             edits = {k: v for k, v in mine.items() if k != "faculty_id" and (f.get(k) or None) != (v or None)}
             changed += bool(edits)
             f = {**f, **edits}
+            if f.get("taken_as_zero"):
+                f["taken_as_zero"] = [k for k in f["taken_as_zero"] if k not in edits]
         out.append(f)
     branch = (flow_scope(state)["branches"] or [""])[0]
+    empty = {row[1]: {k for k, v in (("theory_hours", row[4]), ("lab_hours", row[5])) if not v} for row in typed if not row[0]}
     for r in found:
-        if not r["faculty_id"]:
-            out.append({**r, "faculty_id": None, "department": branch, "designation": None,
+        if not r["faculty_id"]:  # hours left empty are asked for, not taken as "none"
+            out.append({**r, **{k: None for k in empty.get(r["name"], ())}, "faculty_id": None, "department": branch, "designation": None,
                         "source": {"file": "step 6", "sheet": None, "row": None}})
             added += 1
     state["inputs"] = combine_inputs.replace_kinds(state["inputs"], {"faculty": out}, "step 6")
@@ -203,7 +225,7 @@ def _step6_doubts(problems):
     return doubts
 
 
-def step6_check(state, said="", note="", typed=None):
+def step6_check(state, said="", note="", typed=None, asks=()):
     """Each class's teacher; a class whose teacher is busy moved to a time both are free, keeping the step 4 rules; a question
     with a box for each blocker."""
     from collections import Counter
@@ -211,7 +233,7 @@ def step6_check(state, said="", note="", typed=None):
     scope = flow_scope(state)
     sections = chosen_sections(state)
     data = data_of(state)
-    result = teacher_placer.assign_teachers(data, scope, sections, state.get("flow_timetable") or {})
+    result = teacher_placer.assign_teachers(data, scope, sections, state.get("flow_timetable") or {}, others(state))
     state["teacher_timetable"] = result["timetable"]
     people = {str(f.get("faculty_id")): f for f in data["faculty"]}
     used = {t: v for t, v in result["load"].items() if v["theory"] or v["lab"]}
@@ -237,6 +259,9 @@ def step6_check(state, said="", note="", typed=None):
     if not missing and not stuck:
         lines.append("✅ Every class has a teacher and no teacher is in two places at once.")
     status = lines[1] if len(lines) > 1 else lines[0]
+    lines += list(asks)
+    away = elsewhere(state)
+    away = {t: away[t] for t in used if t in away}
 
     def hours(v, kind):
         limit = v[f"{kind}_limit"]
@@ -250,9 +275,10 @@ def step6_check(state, said="", note="", typed=None):
             teaches.setdefault(t["facultyId"], set()).add(t["subjectId"] + (f" ({code})" if code else ""))
     table = {"columns": [{"header": "Teacher", "field": "id"}, {"header": "Name", "field": "name"},
                          {"header": "Subjects", "field": "subjects"}, {"header": "Theory hours", "field": "theory"},
-                         {"header": "Lab hours", "field": "lab"}],
+                         {"header": "Lab hours", "field": "lab"}] + ([{"header": "Other timetables", "field": "away"}] if away else []),
              "rows": [{"id": t, "name": str(people.get(t, {}).get("name") or ""), "subjects": ", ".join(sorted(teaches.get(t, ()))),
-                       "theory": hours(v, "theory"), "lab": hours(v, "lab")} for t, v in sorted(used.items())]}
+                       "theory": hours(v, "theory"), "lab": hours(v, "lab"),
+                       **({"away": f"{away[t][0]} ({away[t][1]})" if t in away else "—"} if away else {})} for t, v in sorted(used.items())]}
     doubts = _step6_doubts(result["problems"])
     state["step6_doubts"] = doubts
     ask = None
@@ -264,7 +290,7 @@ def step6_check(state, said="", note="", typed=None):
                "items": [(d["question"], (typed or {}).get(f"a{i}", "")) for i, d in enumerate(doubts, start=1)]}
     from timetable_builder.agent.steps.step5 import with_rooms
     placed = with_rooms(state)  # with the step 5 rooms
-    lines += after_lunch_line(state, placed, "The others had no free lab room, teacher or time after lunch.")
+    lines += after_lunch_line(state, placed, "The others had no free lab room, teacher or time after lunch.") + checked_line(state)
     weeks = section_weeks(state, placed)
     head = f"Year {scope['year']} · Semester {scope['semester']} · {len(used)} teachers · {len(result['moved'])} classes moved"
     text = (said + " " if said else "") + f"**Step 6:** {note + ' ' if note else ''}{status}"
@@ -331,11 +357,14 @@ def _give(state, row, teacher, hours, need=0):
     "needed" (raised by what is still missing: the hours they already give, last check, plus `need`), or None (kept)."""
     from timetable_builder.engine.scheduling import teacher_placer
     from timetable_builder.engine.scheduling.subject_placer import is_lab, label
+    add_row(state, teacher)  # a saved teacher who was not in this list yet
     data = data_of(state)
     kind = "lab" if is_lab(row) else "theory"
     if hours == "needed":
         given = ((state.get("teacher_load") or {}).get(str(teacher["faculty_id"])) or {}).get(kind) or 0
         now = teacher.get(f"{kind}_hours")
+        if not teacher.get("hours_from_week"):  # their weekly hours are for every timetable they teach in
+            given += (((others(state) or {}).get("load") or {}).get(str(teacher["faculty_id"])) or {}).get(kind, 0)
         hours = max(now if isinstance(now, (int, float)) else 0, given + (need or 0))
     if isinstance(hours, float) and hours == int(hours):
         hours = int(hours)
@@ -345,13 +374,18 @@ def _give(state, row, teacher, hours, need=0):
     return f"{teacher['faculty_id']} teaches {label(row)}" + (f" ({hours:g} {kind} h a week)" if hours is not None else "")
 
 
+def _everyone(state):
+    """Who an answer may name: this list's teachers, then the other saved ones."""
+    return (data_of(state).get("faculty") or []) + saved_rows(state)
+
+
 def give_teacher_to(state, subject_name, typed, need=0):
     """Make the teacher named in `typed` (read_answer) teach the scope's subject named `subject_name` (its label, name or
     code). (message, ok)."""
     row = _subject_row(state, subject_name)
     if row is None:
         return f"{subject_name} is not one of the chosen subjects", False
-    teacher, hours = read_answer(data_of(state).get("faculty") or [], typed)
+    teacher, hours = read_answer(_everyone(state), typed)
     if teacher is None:
         return f"{str(typed).strip()} is not in the faculty list", False
     return _give(state, row, teacher, hours, need), True
@@ -383,7 +417,7 @@ def _faculty_lines(state):
         f"{f.get('faculty_id')} | {f.get('name') or ''} | {f.get('department') or ''} | {subjects(f, 'theory')} | "
         f"{subjects(f, 'lab')} | {_hours(f.get('theory_hours'))} | {_hours(f.get('lab_hours'))} | "
         f"{(given.get(str(f.get('faculty_id'))) or {}).get('theory', 0)} theory, {(given.get(str(f.get('faculty_id'))) or {}).get('lab', 0)} lab"
-        for f in data_of(state).get("faculty") or [])
+        for f in _everyone(state))
 
 
 def _ai_reading(state, doubts, typed):
@@ -399,7 +433,7 @@ def _ai_reading(state, doubts, typed):
         answers = json.loads(re.sub(r"^```(?:json)?|```$", "", str(reply_text).strip()).strip())["answers"]
     except Exception:  # no AI, or a reply that is not the JSON asked for: the program reads the answers itself
         return None
-    faculty = data_of(state).get("faculty") or []
+    faculty = _everyone(state)
     out = {}
     for a in answers if isinstance(answers, list) else []:
         try:
@@ -428,7 +462,7 @@ def step6_answers(state, context):
     state["step6_view"] = "check"
     if not any(typed.values()):
         return step6_result(state, note="Type an answer in at least one box.", typed=typed)
-    faculty = data_of(state).get("faculty") or []
+    faculty = _everyone(state)
     reading = _ai_reading(state, doubts, typed)
     if reading is None:
         reading = {}

@@ -31,13 +31,17 @@ def rank(room, section):
     return (0 if own else 1 if not department else 2, not known, seats if known else 0, str(room["room"]))
 
 
-def home_rooms(data, sections=None, taken=()):
-    """({section: room}, [problem]). `taken` rooms are not offered. Bigger sections choose first."""
+def home_rooms(data, sections=None, taken=(), busy=(), timetable=None):
+    """({section: room}, [problem]). `taken` rooms are not offered. Bigger sections choose first. `busy` {(room, day, period)} is when
+    other saved branches use a room: one that is free at every theory class of the section (`timetable`) comes first."""
+    def used(room, code):
+        return sum((room, c["day"], p) in busy for c in ((timetable or {}).get(code) or {}).get("classes", []) if c.get("type") not in ("lab", "activity")
+                   for p in c["periods"]) if busy else 0
     free = [r for r in classrooms(data) if r["room"] not in set(taken)]
     homes, problems = {}, []
     wanted = [s for s in data.get("sections", []) if sections is None or s["section"] in sections]
     for section in sorted(wanted, key=lambda s: (-(s.get("students") or 0), s["section"])):
-        options = sorted((r for r in free if fits(r, section.get("students"))), key=lambda r: rank(r, section))
+        options = sorted((r for r in free if fits(r, section.get("students"))), key=lambda r: (used(r["room"], section["section"]), rank(r, section)))
         if not options:
             problems.append({"code": "no_home", "section": section["section"],
                              "reason": f"no free classroom has seats for {section.get('students')} students"})

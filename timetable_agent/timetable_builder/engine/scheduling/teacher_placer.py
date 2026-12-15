@@ -9,10 +9,14 @@ their weekly hours, at most 6 periods and 2 labs a day. When the chosen teacher 
 moves to another free time of the section where the teacher can; a moved class keeps the section rules (a lab stays 2
 periods in a row, theory avoids Friday afternoon). A class with no teacher, or with nowhere to go, is listed with the reason.
 
-  assign_teachers(data, scope, sections, timetable) -> {"timetable", "moved", "problems", "load", "rules"}
+  assign_teachers(data, scope, sections, timetable, others) -> {"timetable", "moved", "problems", "load", "rules"}
 
 `timetable` is step 4's (subject_placer); it is not changed. The result's classes carry their teacher in each section's
 "teaching" list, the shape grid_view reads. `load` is {teacher: {"theory", "lab", "theory_limit", "lab_limit"}}.
+
+`others` (storage.term_use.others) is what the same teachers already teach in the other saved branches and years: those times are busy,
+those periods count for their day, and those hours are taken off their weekly hours first (not for hours that were read from
+this timetable's own week, `hours_from_week`).
 
 ponytail: one teacher per lab session (labs whose batches need two teachers come later); one pass in section order, so a
 section late in the list has fewer free teacher times. With no free time, the class swaps with another class of
@@ -22,6 +26,7 @@ its time (one swap; no chains).
 import copy
 import re
 
+from timetable_builder.engine.scheduling.lab_room_placer import ELSEWHERE
 from timetable_builder.engine.scheduling.rules import FACULTY_RULES, FacultyDays, faculty_problems, friday_afternoon, section_problems, wrong_half
 from timetable_builder.engine.scheduling.subject_placer import branch_subjects, check_rules, is_lab, label
 from timetable_builder.engine.scheduling.week import _DAYS, norm_time, parse_days, period_blocks
@@ -36,6 +41,14 @@ def _ids(teachers, most=6):
 def _limit(teacher, kind):
     value = teacher.get(f"{kind}_hours")
     return value if isinstance(value, (int, float)) else None
+
+
+def hours_left(teacher, kind, others=None):
+    """A teacher's weekly hours of this kind, without what they already teach in the other saved branches (None: no limit given)."""
+    limit = _limit(teacher, kind)
+    if limit is None or teacher.get("hours_from_week"):
+        return limit
+    return max(0, limit - (((others or {}).get("load") or {}).get(str(teacher.get("faculty_id"))) or {}).get(kind, 0))
 
 
 def subject_keys(row, kind, more=()):
@@ -93,6 +106,7 @@ def give_subject(faculty, teacher_id, subject, hours=None):
             f[f"{kind}_subjects"] = mine
             if hours is not None:
                 f[f"{kind}_hours"] = hours
+                f["taken_as_zero"] = [k for k in f.get("taken_as_zero") or [] if k != f"{kind}_hours"]
         out.append(f)
     return out
 
@@ -102,14 +116,16 @@ def _teaches(teacher, kind, keys):
     return bool(keys & {str(c).strip().casefold() for c in teacher.get(f"{kind}_subjects") or []})
 
 
-def assign_teachers(data, scope, sections, timetable):
+def assign_teachers(data, scope, sections, timetable, others=None):
     """See the module text."""
     subjects = branch_subjects(data, scope)
     rows = {(str(s.get("programme") or "").casefold(), label(s)): s for s in subjects}
     faculty = sorted(data.get("faculty") or [], key=lambda f: str(f.get("faculty_id")))
-    load = {f["faculty_id"]: {"theory": 0, "lab": 0, "theory_limit": _limit(f, "theory"), "lab_limit": _limit(f, "lab")} for f in faculty}
-    busy = {}  # (teacher, day, period number) -> section
+    load = {f["faculty_id"]: {"theory": 0, "lab": 0, **{f"{kind}_limit": hours_left(f, kind, others) for kind in ("theory", "lab")}} for f in faculty}
+    busy = {slot: ELSEWHERE for slot in (others or {}).get("teachers") or ()}  # (teacher, day, period number) -> section
     days_used = FacultyDays()  # periods and labs a day per teacher
+    for teacher, day, length, lab in (others or {}).get("days") or ():
+        days_used.add(teacher, day, length, lab)
     result, moved, problems = {}, [], []
     for index, section in enumerate(sections):
         name = section["section"]
@@ -138,8 +154,9 @@ def assign_teachers(data, scope, sections, timetable):
             room = [f for f in able if load[f["faculty_id"]][f"{kind}_limit"] is None
                     or load[f["faculty_id"]][kind] + need <= load[f["faculty_id"]][f"{kind}_limit"]]
             if not room:
+                blank = [f for f in able if f"{kind}_hours" in (f.get("taken_as_zero") or [])]
                 problems.append({"section": name, "subject": subject_id, "type": "hours", "kind": kind, "need": need,
-                                 "reason": (f"its only teacher, {able[0]['faculty_id']}, has" if len(able) == 1 else
+                                 "reason": f"the weekly {kind} hours of {_ids(blank)} are not given" if len(blank) == len(able) else (f"its only teacher, {able[0]['faculty_id']}, has" if len(able) == 1 else
                                             f"{'both' if len(able) == 2 else f'all {len(able)} of'} its teachers ({_ids(able)}) have") + f" used their weekly {kind} hours"})
                 continue
 

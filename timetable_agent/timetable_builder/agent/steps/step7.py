@@ -10,7 +10,9 @@ import re
 from timetable_builder.agent.panel import reply, show
 from timetable_builder.agent.state import data_of, save_all
 from timetable_builder.agent.steps.common import chosen_sections, flow_scope, section_weeks, sections_text
+from timetable_builder.agent.steps.people import NOT_CHECKED, new_ids, others, reachable, saved
 from timetable_builder.engine.data import combine_inputs
+from timetable_builder.storage import term_use
 from timetable_builder.ui import screens
 
 SHARED = ("rooms", "labs", "faculty", "time_grid")
@@ -128,13 +130,57 @@ def _clash_line(state, problem):
            f"{name or problem['who']} has two classes in {where} at the same time ({at})"
 
 
-def problems_of(state, timetable, lab_problems):
-    """(blocking lines, warning lines): clashes block publishing; rooms and teachers missing are warnings."""
-    from timetable_builder.agent.steps.step5 import lab_room_lines
+def clashes_of(state, timetable):
+    """Every clash of these weeks, with each other and with the term's other saved branches and years."""
     from timetable_builder.engine.scheduling.checker import check, types_and_limits
     types, limits = types_and_limits(data_of(state))
-    blocking = [_clash_line(state, p) for p in check(timetable, types, limits) if p["kind"].endswith("_clash")]
-    warnings = lab_room_lines(lab_problems)
+    away = others(state) or {"weeks": {}, "types": {}}
+    rest = {code: week for code, week in away["weeks"].items() if code not in timetable}
+    return [p for p in check({**timetable, **rest}, {**types, **away["types"]}, limits) if p["kind"].endswith("_clash") and set(p["sections"]) & set(timetable)]
+
+
+def room_clash_lines(state, timetable):
+    """Step 5: the rooms another saved timetable has at the same time, because no listed room is free then."""
+    lines = [_clash_line(state, p) for p in clashes_of(state, timetable) if p["kind"] == "room_clash"] if others(state) else []
+    more = f" There are {len(lines) - 6} more." if len(lines) > 6 else ""
+    return [f"⚠️ {'. '.join(lines[:6])}. No other listed room is free then: add a room, or move the class in step 7.{more}"] if lines else []
+
+
+def _same_clash(a, b):
+    """The same clash, or one that only lost a section."""
+    return all(a[k] == b[k] for k in ("kind", "who", "day", "start")) and set(a["sections"]) <= set(b["sections"])
+
+
+def live_clashes(state):
+    """The clashes between this timetable's branches and the others that are in the published version already: said, but they do
+    not stop publishing a change that did not make them."""
+    book = saved(state, published=True)
+    if not book:
+        return []
+    scope = flow_scope(state)
+    key = (str(scope.get("year")), str(scope.get("semester")), tuple(sorted(map(str, scope["branches"]))))
+    if key not in book.setdefault("_live", {}):
+        from timetable_builder.engine.scheduling.checker import check
+        from timetable_builder.storage.versions import _mine
+        groups = {fid for fid, p in book["people"].items() if p["group"]}
+        ours = {code for code, s in book["sections"].items() if _mine(s, scope)}
+        types = {c["subjectId"]: c["type"] for s in book["sections"].values() for c in s["classes"]}
+        book["_live"][key] = [p for p in check(book["sections"], types, groups=groups) if p["kind"] in ("teacher_clash", "room_clash")
+                              and set(p["sections"]) & ours and set(p["sections"]) - ours]
+    return book["_live"][key]
+
+
+def problems_of(state, timetable, lab_problems):
+    """(blocking lines, warning lines): clashes block publishing, with the other saved branches and years too; rooms and teachers
+    missing are warnings."""
+    from timetable_builder.agent.steps.step5 import lab_room_lines
+    live = live_clashes(state)
+    blocking, known = [], []
+    for p in clashes_of(state, timetable):
+        (known if any(_same_clash(p, q) for q in live) else blocking).append(_clash_line(state, p))
+    warnings = [f"⚠️ {line}. The published timetable already has this clash." for line in known] + lab_room_lines(lab_problems)
+    if not reachable(state):
+        warnings.append(NOT_CHECKED)
     if state.get("teacher_timetable"):
         missing = sorted({(s, c["subjectId"]) for s, m in timetable.items() for c in m["classes"]
                           if c.get("type") != "activity" and not any(t["subjectId"] == c["subjectId"] for t in m.get("teaching") or [])})
@@ -154,7 +200,7 @@ def _print(state):
     for part in parts.values():
         for key in ("lab_aliases", "rooms_ok", "class_changes"):
             part.pop(key, None)
-        part["inputs"] = {kind: [{k: v for k, v in row.items() if k != "source"} for row in rows] for kind, rows in part["inputs"].items()}
+        part["inputs"] = {kind: [{k: v for k, v in row.items() if k not in ("source", "linked")} for row in rows] for kind, rows in part["inputs"].items()}
     import hashlib
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -202,12 +248,12 @@ def step7_screen(state, said=""):
 
 # --- changing one class of a finished timetable ------------------------------------------------------------------------
 
-def _fit_rooms(state, code, before, after, others):
+def _fit_rooms(state, code, before, after, others, away=()):
     """Rooms for the classes of `code` that are at a new time in `after`: a theory class stays in its room when it is free then,
     else another room this section uses; a lab keeps its rooms when they are free, else lab_room_placer gives it some."""
     home = (state.get("homes") or {}).get(code)
     busy = {(r["roomId"], c["day"], p) for other, week in others.items() if other != code
-            for c in week["classes"] if c.get("type") != "activity" for r in c.get("rooms") or [] for p in c["periods"]}
+            for c in week["classes"] if c.get("type") != "activity" for r in c.get("rooms") or [] for p in c["periods"]} | set(away)
     slot = lambda c: (c["subjectId"], c.get("batch") or "", c["day"], tuple(c["periods"]))  # noqa: E731
     was = {slot(c) for c in before}
     mine = [r["roomId"] for c in others[code]["classes"] if c.get("type") not in ("lab", "activity") for r in c.get("rooms") or []]
@@ -226,11 +272,8 @@ def _fit_rooms(state, code, before, after, others):
 
 def _issues(state):
     """(clashes, lab room problems) of the whole timetable as it stands: {key: problem}, {key: problem}."""
-    from timetable_builder.engine.scheduling.checker import check, types_and_limits
     placed, short = _final(state)
-    types, limits = types_and_limits(data_of(state))
-    clashes = [p for p in check(placed, types, limits) if p["kind"].endswith("_clash")]
-    return placed, clashes, {(p["code"], p["section"], p["subject"], p["day"], tuple(p["periods"])): p for p in short}
+    return placed, clashes_of(state, placed), {(p["code"], p["section"], p["subject"], p["day"], tuple(p["periods"])): p for p in short}
 
 
 def _new_lines(state, before, after):
@@ -238,9 +281,21 @@ def _new_lines(state, before, after):
     from timetable_builder.agent.steps.step5 import lab_room_lines
     _, old, old_short = before
     _, now, short = after
-    same = lambda a, b: all(a[k] == b[k] for k in ("kind", "who", "day", "start")) and set(a["sections"]) <= set(b["sections"])  # noqa: E731
-    return [_clash_line(state, p) for p in now if not any(same(p, q) for q in old)] + \
+    return [_clash_line(state, p) for p in now if not any(_same_clash(p, q) for q in old)] + _long_days(state, before[0], after[0]) + \
         lab_room_lines([p for key, p in short.items() if key not in old_short])
+
+
+def _long_days(state, before, after):
+    """Teachers who, with their classes in the other saved timetables, now teach more periods or labs on a day than they may."""
+    from timetable_builder.engine.scheduling.rules import faculty_problems
+    away = others(state)
+    if not away:
+        return []
+    names = {str(f.get("faculty_id")): str(f.get("name") or "").strip() for f in data_of(state).get("faculty") or []}
+    lines = lambda weeks: {w for key, w in faculty_problems(weeks) if key in ("day", "labs")}  # noqa: E731
+    rest = {code: w for code, w in away["weeks"].items() if code not in after}
+    new = lines({**rest, **after}) - lines({**rest, **before}) - lines(after)  # its own weeks' days are said by class_mover
+    return [re.sub(r"^\S+", lambda m: names.get(m[0]) or m[0], line) + ", counting the other saved timetables" for line in sorted(new)]
 
 
 class Mover:
@@ -259,7 +314,9 @@ class Mover:
             self.teachers.setdefault(t["subjectId"], set()).add(t["facultyId"])
         self.busy = {(t["facultyId"], c["day"], p) for other, week in self.weeks.items() if other != self.code for t in week.get("teaching") or []
                      for c in week["classes"] if c["subjectId"] == t["subjectId"] for p in c["periods"]}
-        self.rooms = LabRooms(self.data, lab_rooms_of(state) if state.get("rooms_ok") else {})
+        self.away = others(state) or {"teachers": set(), "rooms": set()}
+        self.busy |= self.away["teachers"]
+        self.rooms = LabRooms(self.data, lab_rooms_of(state) if state.get("rooms_ok") else {}, self.away["rooms"])
         for other, week in self.before[0].items():
             if other != self.code:
                 self.rooms.busy.update({(r["roomId"], c["day"], p): other for c in week["classes"] if c.get("type") != "activity"
@@ -287,7 +344,7 @@ class Mover:
         if not done["ok"]:
             return done
         week = done["timetable"][self.code]
-        _fit_rooms(self.state, self.code, self.weeks[self.code]["classes"], week["classes"], self.before[0])
+        _fit_rooms(self.state, self.code, self.weeks[self.code]["classes"], week["classes"], self.before[0], self.away["rooms"])
         trial = {**self.state.to_dict(), self.given: {**self.state[self.given], self.code: week}}
         said = [b for b in done["broken"] if not re.search(r" teaches \S+ and \S+ on \w+ P\d", b)]  # the same clash is in the lines below, with names
         return {**done, "broken": said + _new_lines(self.state, self.before, _issues(trial))}
@@ -381,36 +438,14 @@ def snapshot(state):
     return out
 
 
-def _own_ids(state, docs):
-    """Give a teacher a new ID when another saved branch uses theirs for someone else (both may start at T001)."""
-    from timetable_builder.storage import versions
-    plain = lambda text: " ".join(re.findall(r"[a-z0-9]+", str(text or "").casefold()))  # noqa: E731
-    names, used = versions.others_faculty(docs, flow_scope(state))
-    faculty = data_of(state).get("faculty") or []
-    taken, new = set(names) | {str(f.get("faculty_id")) for f in faculty}, {}
-    for f in faculty:
-        fid = str(f.get("faculty_id"))
-        if fid in used and plain(names.get(fid)) != plain(f.get("name")):
-            number = max((int(m[1]) for t in taken if (m := re.fullmatch(r"T(\d+)", t))), default=0) + 1
-            new[fid] = f"T{number:03d}"
-            taken.add(new[fid])
-    if not new:
-        return
-    state["inputs"] = combine_inputs.replace_kinds(state["inputs"], {"faculty": [
-        {**f, "faculty_id": new.get(str(f.get("faculty_id")), f.get("faculty_id"))} for f in faculty]}, "step 7")
-    state["teacher_timetable"] = {code: {**week, "teaching": [{**t, "facultyId": new.get(str(t["facultyId"]), t["facultyId"])} for t in
-                                  week.get("teaching") or []]} for code, week in (state.get("teacher_timetable") or {}).items()} or None
-    state["teacher_load"] = {new.get(str(t), t): v for t, v in (state.get("teacher_load") or {}).items()}
-    state["edits"] = None  # undo would bring the old IDs back
-    save_all(state)
-
-
 def _save(state):
     """Save the scope's branches as the term's draft; the line to say."""
     from timetable_builder.storage import versions
     scope = flow_scope(state)
     try:
-        _own_ids(state, _docs())
+        book = term_use.read(_docs(), scope)
+        if book:  # a teacher another branch has keeps that ID, and nobody gets an ID another branch uses
+            new_ids(state, term_use.match(data_of(state).get("faculty") or [], book, scope)[0])
     except Exception as error:
         return f"❌ Could not save to the database ({type(error).__name__}). Nothing was saved."
     timetable, lab_problems = _final(state)

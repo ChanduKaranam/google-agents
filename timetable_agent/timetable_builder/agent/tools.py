@@ -21,7 +21,7 @@ from timetable_builder.ui import sheet_page
 
 def give_teacher(subject: str, teacher: str, tool_context: ToolContext, hours: int = 0) -> dict:
     """Step 6: the coordinator says in the chat who teaches a subject ("T005 teaches Maths", "give C lab to Dr X, 6 hours").
-    `subject`: the subject's name or code; `teacher`: their Faculty ID or exact name; `hours`: their new weekly hours for
+    `subject`: the subject's name or code; `teacher`: their Faculty ID or exact name (a teacher of any saved timetable will do); `hours`: their new weekly hours for
     that kind of class, only if said (0 = keep). The panel updates by itself; say one short line."""
     state = tool_context.state
     if state.get("step") != 6:
@@ -147,7 +147,7 @@ def look_up(question: str, tool_context: ToolContext) -> dict:
 
 def show_this_timetable(tool_context: ToolContext, section: str = "") -> dict:
     """The coordinator wants to SEE the timetable they are working on, now or again ("show me the timetable", "show it again",
-    "show 1CSE05", "where is the timetable"): it opens beside the chat as it stands, changes included. `section`: only if they
+    "show 1CSE05", "where is the timetable") or closed its screen ("I closed it by mistake, open it again"), in any step: it opens beside the chat as it stands, changes included. `section`: only if they
     named one. Say one short line; never write the week out in the chat and never make a file for this."""
     state = tool_context.state
     if section:
@@ -157,12 +157,83 @@ def show_this_timetable(tool_context: ToolContext, section: str = "") -> dict:
             return {"ok": False, "error": f"No section {section}" + (f". The sections are {', '.join(names)}." if names else ": no timetable is open.")}
         state["open_tab"] = name
     state["screen"] = "now"
+    if getattr(tool_context, "actions", None) is not None:
+        tool_context.actions.skip_summarization = True  # the screen's own line is the whole answer
     if _finished(state):
         state["step"] = 7  # an opened one whose subjects, rooms or teachers were being edited: the weeks, not that form
         return {"ok": True, "panel": "the timetable"}
     if state.get("step"):
         return {"ok": True, "panel": f"step {state['step']}: the timetable is not finished yet"}
     return {"ok": True, "panel": "the saved timetables: none is open in this chat yet"}
+
+
+def show_teachers(tool_context: ToolContext, branches: list[str] | None = None, year: int = 0, name: str = "", order: str = "") -> dict:
+    """The faculty list of ALL saved timetables, with where each teaches and their periods a week ("give me the faculty list and
+    their usage", "who teaches in both CSE and ECE", "who has the fewest classes", "where does Dr X teach"): the table opens beside
+    the chat. `branches`: only if named; with two or more, those who teach in every one of them. `year`: only if said. `name`: a
+    teacher's name or ID, or a subject, if they named one. `order`: "fewest" when they ask who has the least. Say the count and
+    answer from `teachers` (the first ones only) in a few words or a short table; never list them all, the table has them."""
+    from timetable_builder.agent.steps.people import find_people, saved
+    state = tool_context.state
+    book = saved(state)
+    if not book:
+        return {"ok": False, "error": "The saved timetables cannot be reached just now, or none is saved yet."}
+    every = {s["programme"].casefold(): s["programme"] for s in book["sections"].values()}
+    asked = [str(b).strip() for b in branches or [] if str(b).strip()]
+    unknown = [b for b in asked if b.casefold() not in every]
+    if unknown:
+        return {"ok": False, "error": f"No saved timetable for {', '.join(unknown)}. The saved branches are {', '.join(sorted(every.values()))}."}
+    order = "fewest" if "few" in str(order).lower() or "least" in str(order).lower() else ""
+    found = find_people(book, asked, int(year or 0), name, order)
+    state["screen"], state["teachers_for"] = "teachers", {"branches": asked, "year": int(year or 0), "name": name, "order": order}
+    return {"ok": True, "count": len(found), "teachers": [
+        {"id": p["id"], "name": p["name"], "teaches in": [f"{b} Year {y}" for b, y, _ in p["where"]], "subjects": p["subjects"], "theory": p["theory"],
+         "lab": p["lab"], "occupied periods": p["total"], "total periods in their week": p["week"]} for p in found[:5]],
+        "note": "The table beside the chat lists everyone: never write a table or list of them in the chat. The total is how many periods the week has, not the most they may teach: that limit is not saved."}
+
+
+def free_rooms(day: str, tool_context: ToolContext, period: str = "", kind: str = "", year: int = 0) -> dict:
+    """Which rooms no saved timetable uses at a time ("which labs are free on Tuesday P3?"). `period`: "P3" or a time "10:45"; empty
+    for the whole day. `kind`: "lab" or "classroom" if they said so. `year`: whose period times "P3" means, if said (years have
+    different times). Say the day and the clock times from `when`; a short list, then how many more."""
+    from timetable_builder.agent.steps.people import saved
+    from timetable_builder.engine.scheduling.week import norm_time, parse_days
+    from timetable_builder.storage.term_use import free_rooms as free
+    state = tool_context.state
+    book = saved(state)
+    if not book:
+        return {"ok": False, "error": "The saved timetables cannot be reached just now, or none is saved yet."}
+    if not parse_days(day):
+        return {"ok": False, "error": "Ask them which day."}
+    year = int(year or (state.get("scope") or {}).get("year") or min((int(s["year"] or 0) for s in book["sections"].values()), default=1))
+    times = book["times"].get(str(year)) or {}
+    start, end, text = "00:00", "23:59", str(period or "").strip()
+    if re.search(r"\d[:.]\d\d", text):
+        start = norm_time(text)
+        end = next((e for b, e in sorted(times.values()) if b <= start < e), start + "~")  # any class running then
+    elif text:
+        number = re.search(r"\d+", text)
+        if not number or int(number[0]) not in times:
+            return {"ok": False, "error": f"Year {year} has no period {text}."}
+        start, end = times[int(number[0])]
+    kind = "lab" if "lab" in str(kind).lower() else "classroom" if str(kind).strip() else ""
+    rooms, used = free(book, day, start, end, kind)
+    return {"ok": True, "when": f"{parse_days(day)[0]} " + (f"{start} to {end}" if text and not end.endswith("~") else start if text else "the whole day"), "free": rooms[:40], "free count": len(rooms),
+            "in use": len(used), "note": "from the saved timetables of every branch and year"}
+
+
+def same_teacher(name: str, tool_context: ToolContext, saved_id: str = "") -> dict:
+    """Step 6, the answer to "Is X the saved teacher F012?": `name` as in the faculty list; `saved_id` the ID they chose, or empty
+    when they say X is a new or different person. Say one short line."""
+    from timetable_builder.agent.steps.people import same_teacher as settle
+    state = tool_context.state
+    if state.get("step") != 6:
+        return {"ok": False, "error": "Only in step 6 (teachers)."}
+    message, ok = settle(state, name, saved_id)
+    if not ok:
+        return {"ok": False, "error": message}
+    state["screen"] = "step6"
+    return {"ok": True, "saved": message}
 
 
 def show_timetables(tool_context: ToolContext, branch: str = "") -> dict:

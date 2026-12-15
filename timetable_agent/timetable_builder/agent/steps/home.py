@@ -30,13 +30,24 @@ def saved_timetables():
         return None
 
 
+_PEOPLE = re.compile(r"\b(facult\w*|teach\w*|staff|professors?|lecturers?)\b")
+_ABOUT = re.compile(r"\b(rooms?|classrooms?|labs?|subjects?|sections?|class(es)?|clash\w*|hours?|"
+                    r"periods?|free|who|whom|whose|how many|which|why)\b")
+
+
 def first_message(state, typed):
-    """The reply to the first message of a chat: a suggestion opens its own screen; anything else shows the saved timetables."""
+    """The reply to the first message of a chat: a suggestion opens its own screen, a question about teachers, rooms or classes is
+    for the model (None), and anything else shows the saved timetables."""
     words = typed.casefold()
+    timetable = bool(re.search(r"\btime ?tables?\b", words))
+    about = bool(_PEOPLE.search(words)) or bool(_ABOUT.search(words)) and not timetable
     if re.search(r"\bget started\b|\bdo i need\b", words):
         return start_screen(state, NEEDED)
-    if re.search(r"\b(new|create|build)\b", words):
+    if re.search(r"\b(new|create|build)\b", words) and (timetable or not about):
         return start_screen(state)
+    if about and saved_timetables():
+        state["home"] = True
+        return None
     return home_screen(state, drafts=bool(re.search(r"\bdrafts?\b", words)))
 
 
@@ -72,6 +83,12 @@ def home_reply(state, name, context):
         return start_reply(state, name, context)
     if name == "home_list":
         return home_screen(state)
+    if name == "home_teachers":
+        from timetable_builder.agent.steps.people import teachers_screen
+        return teachers_screen(state, branches=[context.get("branch")])
+    if name == "home_back":
+        from timetable_builder.agent.steps.router import step_screen
+        return step_screen(state) if state.get("step") else home_screen(state)
     if name == "home_branch":
         return home_screen(state, branch=context.get("branch"))
     return open_timetable(state, context.get("key"))

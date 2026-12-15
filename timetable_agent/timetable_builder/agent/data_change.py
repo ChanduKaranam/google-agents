@@ -171,6 +171,8 @@ def read_changes(data, reply, columns=None):
                     shown.append({"sheet": kind, "row": _label(kind, r), "column": column.replace("_", " "),
                                   "now": _show(r.get(column)), "new": _show(value)})
                     r[column] = value
+                    if r.get("taken_as_zero"):
+                        r["taken_as_zero"] = [k for k in r["taken_as_zero"] if k != column]
                     touched.add(kind)
     if renamed and sheets.get("sections"):  # each section keeps to its own subjects (first-year cycles) under the new names
         sheets["sections"] = carry_skips(sheets["sections"], sheets["subjects"], renamed)

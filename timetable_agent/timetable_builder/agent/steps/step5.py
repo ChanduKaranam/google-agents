@@ -279,7 +279,9 @@ def placed_rooms(state):
     from timetable_builder.engine.scheduling.lab_room_placer import place_lab_rooms
     timetable = state.get("teacher_timetable") or state.get("flow_timetable") or {}
     labs = lab_rooms_of(state) if state.get("rooms_ok") else {}
-    placed, problems = place_lab_rooms(data_of(state), timetable, labs, state.get("homes") or {})
+    from timetable_builder.agent.steps.people import others
+    placed, problems = place_lab_rooms(data_of(state), timetable, labs, state.get("homes") or {}, (others(state) or {}).get("rooms") or (),
+                                       keep=bool((state.get("version") or {}).get("opened")))
     return placed, problems if state.get("rooms_ok") else []
 
 
@@ -376,7 +378,8 @@ def step5_result(state, said=""):
     scope = state["scope"]
     sections = chosen_sections(state)
     data = data_of(state)
-    homes, problems = home_rooms(data, [r["section"] for r in sections])
+    from timetable_builder.agent.steps.people import checked_line, others
+    homes, problems = home_rooms(data, [r["section"] for r in sections], busy=(others(state) or {}).get("rooms") or (), timetable=state.get("flow_timetable"))
     state["homes"] = homes
     rooms = {str(r.get("room")): r for r in data.get("rooms") or []}
     labs = [str(r.get("room")) for r in data.get("rooms") or [] if "lab" in str(r.get("type") or "").lower()]
@@ -401,7 +404,8 @@ def step5_result(state, said=""):
     short = lab_room_lines(lab_problems)
     lines += short if short else (["✅ Every lab batch has its own lab room."] if any(
         c.get("type") == "lab" for m in placed.values() for c in m["classes"]) else [])
-    lines += after_lunch_line(state, placed, "The others had no free lab room or no free time after lunch.")
+    from timetable_builder.agent.steps.step7 import room_clash_lines
+    lines += after_lunch_line(state, placed, "The others had no free lab room or no free time after lunch.") + room_clash_lines(state, placed) + checked_line(state)
     weeks = section_weeks(state, placed)
     head = f"Year {scope['year']} · Semester {scope['semester']} · {len(homes)} of {len(sections)} sections have a room"
     text = (said + " " if said else "") + f"**Step 5:** {lines[1]}"

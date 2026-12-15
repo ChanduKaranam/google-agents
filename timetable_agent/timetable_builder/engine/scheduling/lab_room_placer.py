@@ -32,12 +32,16 @@ def batch_names(count):
     return [f"B{i}" for i in range(1, count + 1)] if count > 1 else [""]
 
 
-class LabRooms:
-    """The rooms of each lab ({(programme, lab subject name), casefold: [room names]}) and who has each room when."""
+ELSEWHERE = "another saved timetable"
 
-    def __init__(self, data, lab_rooms):
+
+class LabRooms:
+    """The rooms of each lab ({(programme, lab subject name), casefold: [room names]}) and who has each room when.
+    `busy`: {(room, day, period)} that other saved branches and years already use."""
+
+    def __init__(self, data, lab_rooms, busy=()):
         self.rooms = {str(r.get("room")): r for r in data.get("rooms") or []}
-        self.lab_rooms, self.busy, self.kept = lab_rooms, {}, {}
+        self.lab_rooms, self.busy, self.kept = lab_rooms, {slot: ELSEWHERE for slot in busy}, {}
         labs = {}
         for (_, lab), names in lab_rooms.items():
             for n in names:
@@ -167,20 +171,42 @@ def _theory_rooms(c, code, homes):
     return [{"roomId": homes[code]}] if code in homes else []
 
 
-def place_lab_rooms(data, timetable, lab_rooms, homes=None):
+def _other_classrooms(data, timetable, homes, busy, sections):
+    """{id(class): its room}: for each theory class whose section's classroom another saved timetable has at that time, the smallest
+    classroom that is free then and has seats for them. None is free: it is left out, and the clash is shown."""
+    from timetable_builder.engine.scheduling.room_model import classrooms, fits, rank
+    every, out = classrooms(data), {}
+    for code, mine in timetable.items():
+        section = sections.get(code) or {"section": code}
+        options = None
+        for c in mine["classes"]:
+            if c.get("type") in ("lab", "activity") or c.get("own_rooms") or code not in homes or not any(
+                    busy.get((homes[code], c["day"], p)) == ELSEWHERE for p in c["periods"]):
+                continue
+            options = options or sorted((r for r in every if fits(r, section.get("students"))), key=lambda r: rank(r, section))
+            room = next((r["room"] for r in options if not any((r["room"], c["day"], p) in busy for p in c["periods"])), None)
+            if room:
+                busy.update({(room, c["day"], p): code for p in c["periods"]})
+                out[id(c)] = [{"roomId": room}]
+    return out
+
+
+def place_lab_rooms(data, timetable, lab_rooms, homes=None, busy=(), keep=False):
     """(timetable with lab rooms, [problem]). `lab_rooms` is {(programme, lab subject name), casefold: [room names]} as the
     rooms step approved them; `homes` is {section: own classroom}. A lab that already has free rooms (step 4 gave them)
     keeps them; one that has none, or whose rooms are now taken (it was moved), gets free ones. Theory classes are given
-    their section's classroom. Each problem: {"code": "lab_rooms_short" | "lab_without_rooms", section, subject, day,
+    their section's classroom; when another saved branch has that room then (`busy`, {(room, day, period)}), another classroom free at
+    that time. `keep`: an opened timetable, whose given rooms stay as they were saved even then (the clash is shown). Each problem: {"code": "lab_rooms_short" | "lab_without_rooms", section, subject, day,
     periods, need, got}."""
     homes = homes or {}
-    rooms = LabRooms(data, lab_rooms)
+    rooms = LabRooms(data, lab_rooms, busy)
     sections = {s["section"]: s for s in data.get("sections") or []}
     for code, mine in timetable.items():  # the classrooms first: a theory class is in its section's own room
         for c in mine["classes"]:
             if c.get("type") != "lab":
                 for room in _theory_rooms(c, code, homes):
-                    rooms.busy.update({(room["roomId"], c["day"], p): code for p in c["periods"]})
+                    rooms.busy.update({(room["roomId"], c["day"], p): code for p in c["periods"] if (room["roomId"], c["day"], p) not in busy})
+    elsewhere = _other_classrooms(data, timetable, homes, rooms.busy, sections) if busy else {}
     labs = sorted(((code, c) for code, mine in timetable.items() for c in mine["classes"] if c.get("type") == "lab"),
                   key=lambda x: (x[0], x[1]["day"], x[1]["start"]))
     placed, problems = {}, []
@@ -188,6 +214,7 @@ def place_lab_rooms(data, timetable, lab_rooms, homes=None):
         section = sections.get(code) or {"section": code}
         # batches of one section at the same time may each list all the rooms they share, without saying who sits where
         ours = {None, code} if c.get("batch") and len(c.get("rooms") or []) > 1 and not any(r.get("batch") for r in c["rooms"]) else {None}
+        ours |= {ELSEWHERE} if keep else set()
         if c.get("rooms") and all(rooms.busy.get((r["roomId"], c["day"], p)) in ours for r in c["rooms"] for p in c["periods"]):
             for r in c["rooms"]:
                 rooms.book(section, c["subjectId"], c["day"], c["periods"], r["roomId"])
@@ -219,6 +246,6 @@ def place_lab_rooms(data, timetable, lab_rooms, homes=None):
         out[code] = {**mine, "classes": [
             {**c, "rooms": sorted(({k: v for k, v in r.items() if k != "batch" or v} for r in placed.get(id(c), [])),
                                   key=lambda r: r.get("batch") or "")}
-            if c.get("type") == "lab" else {**c, "rooms": _theory_rooms(c, code, homes)}
+            if c.get("type") == "lab" else {**c, "rooms": elsewhere.get(id(c)) or _theory_rooms(c, code, homes)}
             for c in mine["classes"]]}
     return out, problems

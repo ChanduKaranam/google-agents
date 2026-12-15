@@ -74,6 +74,7 @@ The ID is the `faculty_id` from the faculty list.
 | `kind` | `person` or `group` | yes | `group` covers entries such as an outside training team. Groups are left out of clash checks |
 | `employment` | `full_time`, `part_time`, `visiting` | yes | |
 | `maxHoursPerWeek` | number | no | Only if different from the general rule |
+| `theoryHours`, `labHours` | number | no | The most hours a week, written only when the coordinator gave them. They count over all branches and years |
 | `email` | text | no | Needed later if faculty sign in |
 | `active` | true/false | yes | People who leave are made inactive, not deleted |
 

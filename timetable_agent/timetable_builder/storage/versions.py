@@ -158,7 +158,9 @@ def copies(data, scope):
         if f.get("faculty_id"):
             out["faculty"][re.sub(r"[/\s]+", "-", str(f["faculty_id"]))] = {
                 "fullName": str(f.get("name") or ""), "department": str(f.get("department") or ""), "kind": "person",
-                "employment": "full_time", "active": True}
+                "employment": "full_time", "active": True,
+                **{name: f[key] for name, key in (("theoryHours", "theory_hours"), ("labHours", "lab_hours"))
+                   if isinstance(f.get(key), (int, float)) and not f.get("hours_from_week") and key not in (f.get("taken_as_zero") or [])}}
     grid = sorted((r for r in data.get("time_grid") or [] if str(r.get("year")) == str(scope.get("year"))),
                   key=lambda r: str(r.get("start")))
     if grid:
@@ -223,6 +225,10 @@ def save_draft(docs, scope, sections, version_copies, agent, counts, note=""):
     for sub, found_docs in version_copies.items():
         if sub == "periodGrids" and have_grid:
             continue  # the version's own timing grid for this year is kept
+        if sub == "faculty":  # what is known of a teacher stays: their department, hours, and that a "group" is not one person
+            there = {**dict(docs.list(f"{path}/faculty")), **{p.rsplit("/", 1)[1]: v for p, v in staged.items() if p.startswith(f"{path}/faculty/")}}
+            found_docs = {fid: {**(there.get(fid) or {}), **{k: v for k, v in doc.items() if v not in (None, "")},
+                                **({"kind": there[fid]["kind"]} if (there.get(fid) or {}).get("kind") else {})} for fid, doc in found_docs.items()}
         batch += [(f"{path}/{sub}/{doc_id}", doc) for doc_id, doc in found_docs.items()]
     batch += [(f"{path}/agent/{name}", {"json": json.dumps(value, default=str)}) for name, value in agent.items()]
     batch.append((path, {**version, "status": "draft", "note": note or version.get("note") or "", "updatedAt": _now(),
@@ -232,22 +238,8 @@ def save_draft(docs, scope, sections, version_copies, agent, counts, note=""):
     for one, value in batch:  # one write per document (the last one), and no deletes of documents never written
         final[one] = value
     docs.write([(one, value) for one, value in final.items() if value is not None or one in there])
+    docs.__dict__.pop("_term_versions", None)  # term_use reads the term again
     return number
-
-
-def others_faculty(docs, scope):
-    """({faculty ID: name} of everyone in the term's open version, {the IDs its other branches use}): a timetable made in the
-    chat numbers its teachers from T001, so two branches may use one ID for two people (step7._own_ids)."""
-    found = find(docs, scope)
-    if not found["open"]:
-        return {}, set()
-    base = f"terms/{found['term']}/versions/{found['open']}"
-    names = {fid: str(doc.get("fullName") or "") for fid, doc in docs.list(f"{base}/faculty")}
-    used = set()
-    for _, doc in docs.list(f"{base}/sections"):
-        if not _mine(doc, scope):
-            used |= {str(t.get("facultyId")) for t in doc.get("teaching") or []} | {str(doc.get("classAdvisorId") or "")}
-    return names, used - {""}
 
 
 def publish(docs, scope, number, by=BUILDER):
@@ -278,6 +270,7 @@ def publish(docs, scope, number, by=BUILDER):
         "action": "publish", "from": {"termId": live.get("termId"), "versionNo": live.get("versionNo")} if live else None,
         "to": {"termId": term, "versionNo": number}, "by": by, "at": now}))
     docs.write(batch)
+    docs.__dict__.pop("_term_versions", None)
     return {"ok": True}
 
 

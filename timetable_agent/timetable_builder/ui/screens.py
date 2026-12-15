@@ -299,6 +299,9 @@ def home_panel(surface_id, rows, note="", branches=(), branch="", pick=False):
                       "options": [{"label": "All branches", "value": ALL_BRANCHES}] + [{"label": b, "value": b} for b in branches],
                       "action": {"event": {"name": "home_pick" if pick else "home_branch", "context": {"branch": {"path": "/home/branch"}, "prompt": "Show this branch"}}}})
         top.append(f"{s}-branch")
+    if not pick:
+        comps.append(_flat_button(f"{s}-people", "Teachers", "home_teachers", icon="groups"))
+        top.append(f"{s}-people")
     comps.append({"id": f"{s}-top", "component": "Row", "align": "center", "children": top})
     body = [f"{s}-top"]
     if note:
@@ -315,6 +318,35 @@ def home_panel(surface_id, rows, note="", branches=(), branch="", pick=False):
                             "sections": str(r["sections"]), "academic_year": r["academic_year"],
                             "status": f"✏️ Draft v{r['version']}" if r["draft"] else f"✅ Published v{r['version']}"} for r in rows]})
     return _panel(s, "Choose a timetable" if pick else "Timetables", head, body + [f"{s}-t"], comps, {"home": {"branch": branch or ALL_BRANCHES}}, current=None)
+
+
+def teachers_panel(surface_id, people, branches=(), branch="", head="", lines=(), back=False):
+    """Every teacher (term_use.people rows) with where they teach and their periods a week, under the way back and a Branch
+    dropdown (`home_teachers`). Department and the most hours a week are shown only when some are known."""
+    s = surface_id
+    comps = [_flat_button(f"{s}-back", "Back to the timetable", "home_back", icon="arrow_back") if back else
+             _flat_button(f"{s}-back", "All timetables", "home_list", icon="arrow_back")]
+    top = [f"{s}-back"]
+    if len(branches) > 1:
+        comps.append({"id": f"{s}-branch", "component": "MaterialMenu", "label": f"Branch: {branch or 'All'}", "icon": "filter_list",
+                      "ariaLabel": "Show the teachers of one branch", "value": {"path": "/home/branch"},
+                      "options": [{"label": "All branches", "value": ALL_BRANCHES}] + [{"label": b, "value": b} for b in branches],
+                      "action": {"event": {"name": "home_teachers", "context": {"branch": {"path": "/home/branch"}, "prompt": "Show this branch's teachers"}}}})
+        top.append(f"{s}-branch")
+    comps.append({"id": f"{s}-top", "component": "Row", "align": "center", "children": top})
+    comps += [{"id": f"{s}-n{i}", "component": "Text", "text": line} for i, line in enumerate(lines)]
+    most = lambda p: " + ".join(f"{p[k]:g} {word}" for k, word in (("theory_hours", "theory"), ("lab_hours", "lab")) if isinstance(p.get(k), (int, float)))  # noqa: E731
+    columns = [("ID", "id"), ("Teacher", "name")] + ([("Department", "department")] if any(p["department"] for p in people) else []) + [
+        ("Teaches in", "where"), ("Subjects", "subjects"), ("Theory", "theory"), ("Lab", "lab"), ("Total periods", "week"), ("Occupied periods", "total")] + (
+        [("Most hours", "most")] if any(most(p) for p in people) else [])
+    comps.append({"id": f"{s}-t", "component": "DataTable", "searchable": True, "searchPlaceholder": "Search a name, subject or branch",
+                  "columns": [{"header": h, "field": f} for h, f in columns],
+                  "rows": [{f: v for f, v in {"id": p["id"], "name": p["name"], "department": p["department"],
+                                              "where": ", ".join(f"{b} Year {y} ({n})" for b, y, n in p["where"]) or "—", "subjects": ", ".join(p["subjects"]) or "—",
+                                              "theory": str(p["theory"]), "lab": str(p["lab"]), "week": str(p["week"] or "—"), "total": str(p["total"]), "most": most(p) or "—"}.items()
+                            if f in {f for _, f in columns}} for p in people]})
+    return _panel(s, "Teachers", head, [f"{s}-top"] + [f"{s}-n{i}" for i in range(len(lines))] + [f"{s}-t"], comps,
+                  {"home": {"branch": branch or ALL_BRANCHES}}, current=None)
 
 
 def start_panel(surface_id, note=""):

@@ -74,18 +74,19 @@ def _key(row):
     return (str(row.get("subject_code") or ""), str(row.get("name") or ""), is_lab(row))
 
 
-def place_subjects(data, scope, sections, lab_rooms=None):
+def place_subjects(data, scope, sections, lab_rooms=None, busy=()):
     """Place the branch subjects into each section's week; see the module text. Every section's labs go first, then its
     theory. With `lab_rooms` ({(programme, lab subject), casefold: [rooms]}, from the approved rooms step) a lab goes only
     where every batch has a free room of that lab when it can, a lab still short of a room is moved or traded with another lab of its section (_repair), batches
     still without one swap labs (lab_room_placer.swap_batches), and when some are still left out the whole placing is done
     again, with the labs that have the fewest rooms first, then with the short sections first, up to ATTEMPTS times,
-    keeping the try with the fewest batches left out (then the fewest lab classes short)."""
+    keeping the try with the fewest batches left out (then the fewest lab classes short). `busy`: {(room, day, period)} that other
+    saved branches already use."""
     from timetable_builder.engine.scheduling.lab_room_placer import LabRooms, missing_batches, swap_batches
     subjects = branch_subjects(data, scope)
     order, best = list(range(len(sections))), None
     for attempt in range(ATTEMPTS if lab_rooms else 1):
-        rooms = LabRooms(data, lab_rooms) if lab_rooms else None
+        rooms = LabRooms(data, lab_rooms, busy) if lab_rooms else None
         unplaced = []
         weeks = {i: _Week(data, subjects, sections[i], i) for i in order}  # a section keeps its own index for its days
         jobs = _in_turns(order, weeks) if rooms else [(i, subject) for i in order for subject in weeks[i].labs]

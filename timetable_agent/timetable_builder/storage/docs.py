@@ -43,6 +43,7 @@ class MemoryDocs:
 
 class FirestoreDocs:
     """The `timetable-agent` Firestore database."""
+    KEEP = 10  # seconds term_use may use what it read before asking again whether a version changed
 
     def __init__(self, project=None):
         from google.cloud import firestore

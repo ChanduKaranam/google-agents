@@ -163,7 +163,9 @@ def imported(docs):
                            {"day": "WED", "periods": [3, 4], "start": "10:45", "end": "12:45", "subjectId": "PSCL",
                             "rooms": [{"batch": "B1", "roomId": "L1"}, {"batch": "B2", "roomId": "L2"}]}]}
     docs.set(f"{base}/sections/1CSE01", section)
-    docs.set(f"{base}/sections/1ECE01", {**section, "programme": "ECE"})
+    later = {"MON": ([7], "15:35", "16:30"), "TUE": ([7], "15:35", "16:30"), "WED": ([6, 7], "14:40", "16:30")}  # the same teachers and rooms, free then
+    docs.set(f"{base}/sections/1ECE01", {**section, "programme": "ECE", "classes": [
+        {**c, **dict(zip(("periods", "start", "end"), later[c["day"]]))} for c in section["classes"]]})
     return section
 
 
@@ -459,3 +461,40 @@ def test_no_excel_is_made_when_they_only_ask_to_see_the_timetable(screen_on, mem
         assert run(agent_tools.make_reports("class", context))["ok"], text
     says(context, "show me the faculty timetable")  # no screen has it by teacher
     assert run(agent_tools.make_reports("faculty", context))["ok"]
+
+
+def surface(answer):
+    return next(m["createSurface"]["surfaceId"] for m in a2ui_messages(answer) if "createSurface" in m)
+
+
+def test_a_screen_asked_for_again_opens_in_a_new_tab_because_a_closed_one_stays_closed(screen_on, memory_docs):
+    """Gemini Enterprise only updates a tab it knows: one the coordinator has closed is not opened again (seen 14 Dec 2026)."""
+    context, first = opened(memory_docs)
+    assert agent_tools.show_this_timetable(context)["ok"]
+    again = callbacks.draw_screen(context)
+    assert surface(again) != surface(first)
+    assert surface(turn(context, "home_list", {})) == surface(again)  # buttons stay in the tab they are in
+    agent_tools.show_teachers(context)
+    assert surface(callbacks.draw_screen(context)) != surface(again)
+
+
+def test_step_4_asked_for_again_before_any_subject_shows_the_same_form(screen_on, memory_docs):
+    context = Context(says="hi")
+    context.state["start"] = {"mode": "fresh"}
+    turn(context, "step1_details", {**DETAILS, "year": "1", "branches": "ECE"})
+    turn(context, "step1_sections", {"count_ECE": "1", "students_ECE": "60"})
+    turn(context, "step2_times", boxes(YEAR1))
+    form = turn(context, "step4_start", {})
+    agent_tools.show_this_timetable(context)
+    again = callbacks.draw_screen(context)
+    assert buttons(again) == buttons(form) and "which subjects do ECE study" in again.parts[0].text
+
+
+def test_showing_the_screen_again_is_answered_by_the_program_alone(screen_on, memory_docs):
+    from types import SimpleNamespace
+    context, _ = opened(memory_docs)
+    context.actions = SimpleNamespace(skip_summarization=None)
+    agent_tools.show_this_timetable(context, "1CSE99")
+    assert not context.actions.skip_summarization  # a section that is not there: the model says so
+    agent_tools.show_this_timetable(context)
+    assert context.actions.skip_summarization is True

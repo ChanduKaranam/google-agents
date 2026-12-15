@@ -15,7 +15,7 @@ def step_screen(state, said=""):
     from timetable_builder.agent.steps.step5 import step5_screen
     from timetable_builder.agent.steps.step6 import step6_result
     step = state.get("step")
-    if step == 4:
+    if step == 4 and state.get("flow_timetable"):
         return step4_result(state, said)
     if step == 5:
         return step5_screen(state, said)
@@ -24,8 +24,8 @@ def step_screen(state, said=""):
     if step == 7:
         from timetable_builder.agent.steps.step7 import step7_screen
         return step7_screen(state, said)
-    if step in (2, 3):
-        answer = step2_reply(state, "step2_start", {}) if step == 2 else step3_reply(state, "step3_start")
+    if step in (2, 3, 4):
+        answer = step2_reply(state, "step2_start", {}) if step == 2 else step3_reply(state, "step3_start") if step == 3 else step4_reply(state, "step4_start", {})
         if said:
             answer.parts[0].text = f"{said}\n\n{answer.parts[0].text}"
         return answer
@@ -52,7 +52,7 @@ def change_reply(state, name):
 
 STEP_ACTIONS = ("step1_details", "step1_sections", "step1_change", "step2_start", "step2_times", "step2_change", "step3_start",
                 "step4_start", "step4_subjects", "step4_change", "step4_add", "step4_remove", "step4_undo", "step6_start", "step6_check", "step6_answer", "step6_edit", "step6_add", "step6_save", "step5_start", "step5_rooms", "step5_change", "step5_add",
-                "step7_start", "step7_edit", "step7_undo", "step7_save", "step7_publish", "step7_confirm", "step7_over", "step4_keep", "step5_keep", "home_list", "home_open", "home_new", "home_fresh", "home_existing", "home_pick", "home_use", "home_branch", "change_save", "change_cancel")
+                "step7_start", "step7_edit", "step7_undo", "step7_save", "step7_publish", "step7_confirm", "step7_over", "step4_keep", "step5_keep", "home_list", "home_open", "home_new", "home_fresh", "home_existing", "home_pick", "home_use", "home_branch", "home_teachers", "home_back", "change_save", "change_cancel")
 
 
 def step_reply(state, name, context):

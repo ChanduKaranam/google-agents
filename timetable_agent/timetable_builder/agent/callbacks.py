@@ -6,7 +6,7 @@ from google.genai import types
 
 from timetable_builder.agent import models  # models.ask / models.see: tests replace them
 from timetable_builder.agent.data_review import PANEL_ACTIONS, brief, choice_list, panel_reply, save_review, sheet_messages, upload_choices, upload_reply
-from timetable_builder.agent.panel import XLSX, a2ui_parts, next_surface, reply, show
+from timetable_builder.agent.panel import XLSX, a2ui_parts, new_tab, next_surface, reply, show
 from timetable_builder.agent.state import data_of, save_all
 from timetable_builder.agent.steps.common import chosen_sections, classrooms_of
 from timetable_builder.agent.steps.home import first_message, home_screen, open_timetable
@@ -55,7 +55,7 @@ async def read_uploads(callback_context):
     new_chat = not state.get("step") and not state.get("home")
     if action is None and new_chat and not files and not re.search(r"\d", typed):
         state["upload_report"] = []  # a new chat opens on the saved timetables; details typed in words go to the model instead
-        return first_message(state, typed)
+        return first_message(state, typed)  # None: a question, for the model
     return await read_files(callback_context, state, files)
 
 
@@ -176,6 +176,8 @@ def _asked_screen(callback_context):
     if not state.get("screen"):
         return None
     screen, state["screen"] = state["screen"], None
+    if screen in ("now", "teachers", "home", "open", "new", "pick", "fresh"):  # asked to see it: the tab may have been closed
+        new_tab(state)
     try:
         if screen == "new":
             return start_screen(state)
@@ -192,6 +194,9 @@ def _asked_screen(callback_context):
             return reply("The panel beside the chat shows step 1.", step1_screen(state))
         if screen == "home":
             return home_screen(state, branch=state.get("home_branch"))
+        if screen == "teachers":
+            from timetable_builder.agent.steps.people import teachers_screen
+            return teachers_screen(state, **(state.get("teachers_for") or {}))
         if screen == "open":
             return open_timetable(state, state.get("open_key"))
         if screen == "now":
