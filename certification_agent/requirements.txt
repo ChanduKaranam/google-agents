@@ -1,0 +1,8 @@
+google-adk[a2a]==2.6.0
+# google-adk[a2a] pulls a2a-sdk but NOT its http-server extra (sse-starlette), and
+# 1.x changed AgentCard's schema. 0.3.26 is the version GE's A2UI was verified on.
+a2a-sdk[http-server]==0.3.26
+google-cloud-aiplatform[agent_engines]>=1.162.0
+google-cloud-firestore
+httpx
+uvicorn

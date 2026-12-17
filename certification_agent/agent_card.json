@@ -1,0 +1,50 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "certification_agent",
+  "description": "Google Skills certifications: track progress, see who is behind, get lab help, and take practice or graded quizzes.",
+  "url": "https://REPLACE-AT-RUNTIME/",
+  "version": "1.0.0",
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "capabilities": {
+    "streaming": true,
+    "extensions": [
+      {
+        "uri": "https://a2ui.org/a2a-extension/a2ui/v0.8",
+        "required": false,
+        "params": {
+          "supportedCatalogIds": [
+            "https://a2ui.org/specification/v0_8/standard_catalog_definition.json"
+          ]
+        }
+      }
+    ]
+  },
+  "skills": [
+    {
+      "id": "progress",
+      "name": "Certification progress",
+      "description": "Students see their own course-by-course progress; faculty see cohort counts and who is behind.",
+      "tags": ["certification", "progress", "google skills"],
+      "examples": ["How am I doing?", "Who is behind on Gen AI Leader?", "Give me the cohort overview"]
+    },
+    {
+      "id": "quiz",
+      "name": "Quizzes",
+      "description": "Practice quizzes any time; supervised graded quizzes when faculty opens them; question bank for faculty.",
+      "tags": ["quiz", "exam", "practice"],
+      "examples": ["Quiz me on Gen AI: Beyond the Chatbot", "Write 5 questions for course 1268"]
+    },
+    {
+      "id": "lab_help",
+      "name": "Lab help",
+      "description": "Explains lab steps and errors you paste in.",
+      "tags": ["lab", "help"],
+      "examples": ["This lab step fails with a permission error, why?"]
+    }
+  ]
+}
