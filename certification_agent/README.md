@@ -43,7 +43,7 @@ Role is enforced **inside every tool** (server side), not only by the prompt.
 ```
 Gemini Enterprise ──A2A──▶ Cloud Run: main_a2a.py (to_a2a + agent card)
                                    │
-                         agent.py  root_agent (gemini-3.5-flash via `global`)
+                         agent.py  root_agent (gemini-3.5-flash-lite via `global`)
                           ├─ before_agent: handle_click — button clicks routed WITHOUT the model
                           ├─ tools.py  — role check → store / quiz / progress
                           └─ after_agent: render_surface — draws the card a tool picked + chips
@@ -147,7 +147,7 @@ All work goes to **`ge-standard-trail`**, app **LMS-GE-Agents**.
 
 - **A2UI v0.8 only** in Gemini Enterprise, mime `application/json+a2ui`. v0.9 / `application/a2ui+json` does not render.
 - **`a2a-sdk` pinned to 0.3.26.** 1.x changed `AgentCard` and breaks the card.
-- **`gemini-3.5-flash` is served only from `global`** — hence `GlobalGemini` in `agent.py`.
+- **`gemini-3.5-flash` and `-flash-lite` are served only from `global`** — hence `GlobalGemini` in `agent.py`.
 - **Never put a Gemini built-in tool** (`google_search`, `url_context`) on this agent next to its function tools.
 - **Badge dates have no time.** "Dec 8 EST" is stored as the IST date it was *certainly* earned by (Dec 9). Real pages pad single-digit days: `Dec  8`.
 - **A failed read writes nothing.** No snapshot is better than a wrong one ("no badges" would put a student on the behind list).
