@@ -11,7 +11,8 @@ two roles through the **Gemini Enterprise** chat:
 It answers with **A2UI v0.8 cards** (progress, cohort, behind list, tap-to-answer quiz),
 so it is served over **A2A from Cloud Run**, not Agent Engine.
 
-> Handoff status, decisions and open items: [`docs/certification-agent-handoff.md`](../docs/certification-agent-handoff.md).
+> Background and decisions: [`docs/certification-agent/context.md`](../docs/certification-agent/context.md).
+> What's done, next steps and open items: [`docs/certification-agent/progress.md`](../docs/certification-agent/progress.md).
 
 ---
 

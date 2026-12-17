@@ -26,11 +26,12 @@ Cloud Run. No `/new-feature` ticket — the gate was skipped on request.
 
 ## What's next
 
-See `docs/certification-agent-handoff.md` §7.
+See `docs/certification-agent/progress.md` §4.
 
 ## Notes for the next dev
 
-Start with `docs/certification-agent-handoff.md`, then `certification_agent/README.md`.
+Start with `docs/certification-agent/context.md` (why), then `docs/certification-agent/progress.md`
+(done / next / open), then `certification_agent/README.md` (code).
 
 ## Environment Notes
 
