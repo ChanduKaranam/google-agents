@@ -28,6 +28,9 @@ def step7_reply(state, name, context):
     back = earlier_steps_missing(state)
     if back is not None:
         return back
+    if name == "step7_export":
+        from timetable_builder.agent.steps.export import step7_export
+        return step7_export(state)
     if name == "step7_edit":
         return _edit(state, str(context.get("what") or ""))
     if name == "step7_undo":
@@ -514,9 +517,9 @@ def _publish(state):
 
 # --- opening a saved version at step 1 ----------------------------------------------------------------------------------
 
-def open_saved(state):
+def open_saved(state, version=None):
     """After step 1's details: the line to say about the database, and whether a saved version was opened (every chosen
-    branch found in the term's draft, else its published version). An opened version fills every step; the coordinator
+    branch found in the term's draft, else its published version; `version`: that number instead, to read a version for export). An opened version fills every step; the coordinator
     lands on step 7. A published one is never changed: saving makes the term's draft."""
     from timetable_builder.storage import versions
     scope = flow_scope(state)
@@ -526,15 +529,16 @@ def open_saved(state):
     except Exception:
         state["version"] = None
         return "(The saved timetables could not be checked, so we start fresh.)", False
-    term, number = found["term"], found["open"]
+    term, number = found["term"], version or found["open"]
     state["version"] = {"term": term, "number": found["draft"], "status": "draft" if found["draft"] else None,
                         "based_on": found["published"]}
     if not number:
         return f"There is no saved timetable for term {term} yet, so we start fresh.", False
-    kind = "draft" if found["draft"] else "published"
-    missing = [b for b in scope["branches"] if b.casefold() not in {x.casefold() for x in found["branches"]}]
+    kind = "draft" if number == found["draft"] else "published"
+    held = found if number == found["open"] else dict(zip(("branches", "others"), versions.branches_of(docs, scope, number)))
+    missing = [b for b in scope["branches"] if b.casefold() not in {x.casefold() for x in held["branches"]}]
     if missing:
-        have = ", ".join(sorted(set(found["branches"] + found["others"]))) or "no branches"
+        have = ", ".join(sorted(set(held["branches"] + held["others"]))) or "no branches"
         where = f"draft v{number}" if kind == "draft" else f"published v{number}"
         return (f"Term {term} has {where} ({have}). {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not in it, so we "
                 f"build {'it' if len(missing) == 1 else 'them'} now; saving adds {'it' if len(missing) == 1 else 'them'} to "

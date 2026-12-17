@@ -10,7 +10,7 @@ from timetable_builder.agent import tools as agent_tools  # noqa: E402
 from timetable_builder.storage import docs as docs_module  # noqa: E402
 
 from support.agent import Context, a2ui_messages  # noqa: E402
-from support.flow import DETAILS, YEAR1, boxes, comps_of, ids_ok, press_form, subjects, turn  # noqa: E402
+from support.flow import DETAILS, YEAR1, boxes, comps_of, decision_rows, ids_ok, press_form, subjects, turn  # noqa: E402
 from flow.test_home import say, title  # noqa: E402
 from flow.test_step7 import TERM, built, checks, imported, opened, pills, texts  # noqa: E402
 
@@ -203,7 +203,7 @@ def test_hours_nobody_gave_are_asked_for_and_not_called_used_up(screen_on, memor
     memory_docs.set(f"{TERM}/1/faculty/T001", {k: v for k, v in doc.items() if k != "theoryHours"})
     context, listed = ece("T1, Teacher One, , , , , ,\nT2, Teacher Two, , , , , ,\n", "step6_start")
     assert any("Weekly theory hours are not given for Teacher One (T001)" in t and "T001 has 19 theory hours" in t and "all their timetables together" in t for t in texts(listed))
-    assert "hours of T001 are not given" in turn(context, "step6_check", {}).parts[0].text
+    assert "weekly theory hours of its teachers are not given" in turn(context, "step6_check", {}).parts[0].text
     assert agent_tools.give_teacher("Maths", "T001", context, hours=12)["ok"]
     answer = callbacks.draw_screen(context)
     assert "Every class has a teacher" in turn(context, "step6_check", {}).parts[0].text and not any("not given for" in t for t in texts(answer))
@@ -317,24 +317,87 @@ def test_one_teacher_found_and_one_new_under_the_same_numbers_stay_two_people(sc
 def test_another_department_or_a_close_spelling_is_asked_and_either_answer_works(screen_on, memory_docs):
     saved_cse(memory_docs)
     context, answer = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
-    asks = [t for t in texts(answer) if t.startswith("❓")]
-    assert len(asks) == 2 and "Is Teacher One the saved teacher Teacher One (T001, CSE Year 1)?" in asks[0] and "Teacher Two (T002" in asks[1]
+    rows = decision_rows(answer)
+    assert len(rows) == 2 and not [t for t in texts(answer) if t.startswith("❓ Is")]
+    assert "Teacher One" in rows[0][0] and "T001, CSE Year 1" in rows[0][0] and "Teacher Two (T002" in rows[1][0]
+    assert rows[0][1]["component"] == "MaterialSelect" and rows[0][2] == ["same:T001", "new"] and rows[0][3] == "same:T001"
+    assert rows[1][2] == ["same:T002", "new"] and "Apply fixes" in texts(answer)
     assert people(context)["Teacher One"]["faculty_id"] not in ("T001", "T002")
-    assert agent_tools.same_teacher("Teacher Tow", context, saved_id="t002")["ok"]
-    assert agent_tools.same_teacher("Teacher One", context)["ok"]  # a new person
-    answer = callbacks.draw_screen(context)
-    assert not any(t.startswith("❓") for t in texts(answer))
+    done = turn(context, "step6_answer", {"count": "2", "a1": "new", "a2": "same:T002"})
+    assert not decision_rows(done) and "step6_answer" not in str([c for c in comps_of(a2ui_messages(done)) if c["component"] == "Button"])
     assert people(context)["Teacher Two"]["faculty_id"] == "T002" and people(context)["Teacher One"]["faculty_id"] != "T001"
     assert not agent_tools.same_teacher("Teacher One", context, saved_id="F999")["ok"]
+
+
+def test_the_chat_can_still_answer_the_saved_teacher_questions(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
+    assert agent_tools.same_teacher("Teacher Tow", context, saved_id="t002")["ok"]
+    assert agent_tools.same_teacher("Teacher One", context)["ok"]  # a new person
+    assert not decision_rows(callbacks.draw_screen(context))
+
+
+def test_a_saved_teacher_answer_that_is_not_one_of_the_choices_is_refused_and_asked_again(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, _ = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
+    wrong = turn(context, "step6_answer", {"count": "2", "a1": "same:F999", "a2": "same:T002"})
+    assert len(decision_rows(wrong)) == 1 and "F999 is not one of the choices" in wrong.parts[0].text and "Teacher Two is the saved teacher T002" in wrong.parts[0].text
+    assert people(context)["Teacher Two"]["faculty_id"] == "T002"
+
+
+def test_two_saved_teachers_to_pick_from_are_one_dropdown_and_the_choice_is_kept(screen_on, memory_docs):
+    imported(memory_docs)
+    memory_docs.set(f"{TERM}/3/faculty/F2", {"fullName": "Mr. Sample One", "department": "ECE"})
+    context, answer = ece("T1, Sample One, , , Maths, C lab, 12, 12\n", "step6_start")
+    [(question, _, values, shown)] = decision_rows(answer)
+    assert values[:2] == ["same:F1", "same:F2"] and values[-1] == "new" and "F1" in question and "F2" in question
+    turn(context, "step6_answer", {"count": "1", "a1": "same:F2"})
+    assert "F2" in {f["faculty_id"] for f in people(context).values()} and "F1" not in {f["faculty_id"] for f in people(context).values()}
+
+
+def test_the_saved_teacher_questions_come_before_the_problems_in_the_check(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    context, answer = ece("T2, Teacher Tow, , , , C lab, , 12\n")
+    rows = decision_rows(answer)
+    assert len(rows) == 2 and "saved teacher" in rows[0][0] and "nobody in the faculty file teaches it" in rows[1][0]
+    assert rows[0][2] == ["same:T002", "new"] and rows[1][2][-1] == "skip" and rows[1][3] == rows[1][2][0]
+    fixed = turn(context, "step6_answer", {"count": "2", "a1": "same:T002", "a2": "use:T001"})  # the answers go to the right rows
+    assert people(context)["Teacher Two"]["faculty_id"] == "T002" and "Teacher Two is the saved teacher T002" in fixed.parts[0].text
+    assert not decision_rows(fixed) and "T001" in fixed.parts[0].text
+
+
+def test_every_decision_is_part_of_the_panel_in_the_list_and_in_the_check(screen_on, memory_docs):
+    saved_cse(memory_docs)
+    for start in ("step6_start", "step6_check"):
+        _, answer = ece("T2, Teacher Tow, , , , C lab, , 12\n", start)
+        comps = ids_ok(a2ui_messages(answer))
+        reached, todo = set(), ["root"]
+        while todo:
+            cid = todo.pop()
+            reached.add(cid)
+            todo += [r for r in ([comps[cid]["child"]] if "child" in comps[cid] else []) + list(comps[cid].get("children") or []) if r not in reached]
+        assert {"flow-1-q1", "flow-1-a1", "flow-1-save"} <= reached, start
+
+
+def test_the_other_timetables_line_is_only_a_warning_when_they_could_not_be_read(monkeypatch):
+    from timetable_builder.agent.steps import people
+    monkeypatch.setattr(people, "others", lambda state, published=False: None)
+    monkeypatch.setattr(people, "reachable", lambda state: False)
+    assert people.checked_line({}) == [people.NOT_CHECKED]
+    monkeypatch.setattr(people, "reachable", lambda state: True)
+    assert people.checked_line({}) == []
+    monkeypatch.setattr(people, "others", lambda state, published=False: {"weeks": {"a": 1}})
+    monkeypatch.setattr(people, "reachable", lambda state: False)
+    assert people.checked_line({}) == []
 
 
 def test_several_answers_at_once_are_all_applied(screen_on, memory_docs):
     saved_cse(memory_docs)
     context, answer = ece("T1, Teacher One, Physics, , Maths, , 12,\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
-    assert len([t for t in texts(answer) if t.startswith("❓")]) == 2
+    assert len(decision_rows(answer)) == 2
     done = agent_tools.same_teachers([{"name": "Teacher Tow", "saved_id": "t002"}, {"name": "Teacher One", "saved_id": ""}], context)
     assert done["ok"] and len(done["saved"]) == 2 and not done["failed"] and done["still_asked"] == 0
-    assert not any(t.startswith("❓") for t in texts(callbacks.draw_screen(context)))
+    assert not decision_rows(callbacks.draw_screen(context))
     assert people(context)["Teacher Two"]["faculty_id"] == "T002" and people(context)["Teacher One"]["faculty_id"] not in ("T001", "T002")
 
 
@@ -353,7 +416,7 @@ def test_all_of_them_accepts_every_question_that_has_one_saved_teacher(screen_on
     done = agent_tools.same_teachers([], context, all_saved=True)
     assert done["ok"] and len(done["saved"]) == 2 and done["still_asked"] == 0
     assert people(context)["Teacher One"]["faculty_id"] == "T001" and people(context)["Teacher Two"]["faculty_id"] == "T002"
-    assert not any(t.startswith("❓") for t in texts(callbacks.draw_screen(context)))
+    assert not decision_rows(callbacks.draw_screen(context))
 
 
 def test_all_of_them_still_asks_where_two_saved_teachers_could_be_meant(screen_on, memory_docs):
@@ -361,7 +424,7 @@ def test_all_of_them_still_asks_where_two_saved_teachers_could_be_meant(screen_o
     memory_docs.set(f"{TERM}/3/faculty/F2", {"fullName": "Mr. Sample One", "department": "ECE"})
     context, _ = ece("T1, Sample One, , , Maths, C lab, 12, 12\nT2, Teacher Tow, , , , C lab, , 12\n", "step6_start")
     done = agent_tools.same_teachers([], context, all_saved=True)
-    assert done["still_asked"] == 1 and any("F1" in t and "F2" in t for t in texts(callbacks.draw_screen(context)) if t.startswith("❓"))
+    assert done["still_asked"] == 1 and any("F1" in r[0] and "F2" in r[0] for r in decision_rows(callbacks.draw_screen(context)))
 
 
 def test_the_several_answers_tool_works_only_in_step_6(screen_on, memory_docs):
@@ -373,7 +436,7 @@ def test_two_saved_teachers_with_one_name_are_asked_about(screen_on, memory_docs
     imported(memory_docs)
     memory_docs.set(f"{TERM}/3/faculty/F2", {"fullName": "Mr. Sample One", "department": "ECE"})
     context, answer = ece("T1, Sample One, , , Maths, C lab, 12, 12\n", "step6_start")
-    assert any("F1" in t and " or " in t and "F2" in t for t in texts(answer) if t.startswith("❓"))
+    assert any("F1" in r[0] and "F2" in r[0] for r in decision_rows(answer))
 
 
 def test_rooms_another_branch_uses_are_left_free(screen_on, memory_docs):
@@ -398,7 +461,7 @@ def test_rooms_another_branch_uses_are_left_free(screen_on, memory_docs):
     cse = {("A901", "Mon", 1), ("A 904", "Tue", 1), ("L1", "Wed", 3), ("L1", "Wed", 4), ("A901", "Mon", 7), ("A 904", "Tue", 7), ("L1", "Wed", 6), ("L1", "Wed", 7)}
     assert not at & cse and all(c["rooms"] for c in week)
     assert {r["roomId"] for c in week if c["type"] == "theory" for r in c["rooms"]} == {"A901", "A 904"}  # its own, and the other one just then
-    assert any("kept free of the other saved timetables (2 sections" in t for t in texts(answer)) and not any("is used by" in t for t in texts(answer))
+    assert not any("kept free of the other saved timetables" in t for t in texts(answer)) and not any("is used by" in t for t in texts(answer))
     data["rooms"] = [r for r in data["rooms"] if r["room"] != "A 904"]  # no other classroom: said now, not only in step 7
     context.state["inputs"] = {**context.state["inputs"], "data": data}
     lines = texts(step5_result(context.state))

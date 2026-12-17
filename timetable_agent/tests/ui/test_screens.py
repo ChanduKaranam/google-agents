@@ -152,3 +152,37 @@ def test_a_timetable_panel_keeps_its_title_with_or_without_table_headings():
         messages = screens.timetable_panel("s1", [], "Step 4 · Subjects", "head", [], current=4, table=given)
         roots = [c for m in messages for c in (m.get("updateComponents") or {}).get("components") or [] if c["id"] == "root"]
         assert [r["cardTitle"] for r in roots] == ["Step 4 · Subjects"]
+
+
+def _decisions(items, **kw):
+    messages = screens.timetable_panel("s1", [], "T", "head", [], current=6, doubts={"intro": "Decide", "action": "step6_answer", "button": "Apply fixes", "items": items, **kw})
+    comps = {c["id"]: c for m in messages if "updateComponents" in m for c in m["updateComponents"]["components"]}
+    model = next(m["updateDataModel"]["value"] for m in messages if "updateDataModel" in m)
+    return comps, model
+
+
+def test_each_decision_is_drawn_by_its_answer_type_and_one_button_sends_them_all():
+    pick = [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]
+    comps, model = _decisions([("Pick one?", "b", pick), ("Same teacher?", "yes", None, "yes_no"), ("How many seats?", "60", None, "number"), ("Anything else?", "", None, "text")])
+    assert comps["s1-a1"]["component"] == "MaterialSelect" and comps["s1-a1"]["options"] == pick
+    assert comps["s1-a2"]["component"] == "MaterialSelect" and [o["value"] for o in comps["s1-a2"]["options"]] == ["yes", "no"]
+    assert comps["s1-a3"]["component"] == "MaterialInput" and comps["s1-a3"]["placeholder"] == "A number"
+    assert comps["s1-a4"]["component"] == "MaterialInput" and comps["s1-a4"]["placeholder"] != "A number"
+    assert model["doubts"] == {"a1": "b", "a2": "yes", "a3": "60", "a4": ""}
+    assert [comps[f"s1-q{i}"]["text"] for i in range(1, 5)][:2] == ["1. Pick one?", "2. Same teacher?"]
+    button = comps["s1-save"]
+    assert button["action"]["event"]["name"] == "step6_answer" and button["action"]["event"]["context"]["count"] == "4"
+    assert all(button["action"]["event"]["context"][f"a{i}"] == {"path": f"/doubts/a{i}"} for i in range(1, 5))
+
+
+def test_a_pick_with_no_answer_shown_falls_back_to_the_first_option():
+    comps, model = _decisions([("Pick?", "", [{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}])])
+    assert model["doubts"]["a1"] == "x"
+
+
+def test_the_faculty_list_can_carry_decisions_too():
+    messages = screens.faculty_list("s2", "head", [], doubts={"intro": "Decide", "action": "step6_answer", "button": "Apply fixes",
+                                                              "items": [("Same?", "same:T1", [{"value": "same:T1", "label": "Yes"}, {"value": "new", "label": "No"}])]})
+    comps = {c["id"]: c for m in messages if "updateComponents" in m for c in m["updateComponents"]["components"]}
+    model = next(m["updateDataModel"]["value"] for m in messages if "updateDataModel" in m)
+    assert comps["s2-a1"]["component"] == "MaterialSelect" and model["doubts"]["a1"] == "same:T1" and comps["s2-save"]["action"]["event"]["name"] == "step6_answer"

@@ -59,7 +59,7 @@ async def read_uploads(callback_context):
     return await read_files(callback_context, state, files)
 
 
-_NO_FILE = ("home_list", "home_branch", "home_new", "home_existing", "home_pick", "home_open")  # screens with nothing to put a file into
+_NO_FILE = ("home_list", "home_branch", "home_new", "home_existing", "home_pick", "home_open", "home_export")  # screens with nothing to put a file into
 
 
 def _file_names(files):

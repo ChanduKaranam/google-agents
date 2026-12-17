@@ -4,12 +4,13 @@ import re
 
 from timetable_builder.agent.panel import reply, show
 from timetable_builder.agent.state import save_all
+from timetable_builder.agent.steps.export import export_bar
 from timetable_builder.agent.steps.start import fresh, start_reply, start_screen
 from timetable_builder.engine import session as tools
 from timetable_builder.ui import screens
 
 _WORK = ("flow_timetable", "teacher_timetable", "homes", "class_changes", "rooms_ok", "lab_aliases", "version",
-         "step6_view", "break_names", "data", "edits", "open_tab", "start", "pending_change", "teacher_load", "step6_doubts")  # what a session holds about one timetable, besides tools.new_state()
+         "step6_view", "break_names", "data", "edits", "open_tab", "start", "pending_change", "teacher_load", "step6_doubts", "step6_same", "step5_fixes")  # what a session holds about one timetable, besides tools.new_state()
 
 NEEDED = ("**What you need to build a timetable**\n\n"
           "| | What | Columns |\n|---|---|---|\n"
@@ -56,6 +57,7 @@ def home_screen(state, said="", drafts=False, branch=""):
     none saved: step 1."""
     from timetable_builder.agent.steps.step7 import not_saved
     rows = saved_timetables()
+    bar = export_bar(rows or [])
     if not rows:
         why = ("I could not reach the saved timetables just now." if rows is None else "There are no saved timetables yet.")
         if state.get("step"):  # never throw away the work in this chat
@@ -75,7 +77,7 @@ def home_screen(state, said="", drafts=False, branch=""):
         said = said or f"📅 Here are the {branch} timetables."
     note = "⚠️ Opening another timetable replaces the one in this chat. Save it as a draft first to keep it." if not_saved(state) else ""
     text = (said or "👋 Here are the saved timetables.") + " Press **Open** to see or change one, or **Create new timetable**."
-    return reply(text, show(state, lambda sid: screens.home_panel(sid, rows, note, branches, branch)))
+    return reply(text, show(state, lambda sid: screens.home_panel(sid, rows, note, branches, branch, export=bar)))
 
 
 def home_reply(state, name, context):
@@ -86,6 +88,9 @@ def home_reply(state, name, context):
     if name == "home_teachers":
         from timetable_builder.agent.steps.people import teachers_screen
         return teachers_screen(state, branches=[context.get("branch")])
+    if name == "home_export":
+        from timetable_builder.agent.steps.export import home_export
+        return home_export(state, context)
     if name == "home_back":
         from timetable_builder.agent.steps.router import step_screen
         return step_screen(state) if state.get("step") else home_screen(state)

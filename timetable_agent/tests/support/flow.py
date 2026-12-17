@@ -49,7 +49,7 @@ def tab_list(comps):
     """The section tabs of a week panel as [{"title", "child"}] (MaterialTabs > MaterialTab > the week's table)."""
     comps = list(comps.values()) if isinstance(comps, dict) else list(comps)
     by_id = {c["id"]: c for c in comps}
-    group = next(c for c in comps if c["component"] == "MaterialTabs")
+    group = next(c for c in comps if c["component"] == "MaterialTabs" and by_id[by_id[c["children"][0]]["children"][0]]["columns"][0]["header"] == "Day")
     return [{"title": by_id[t]["label"], "child": by_id[t]["children"][0]} for t in group["children"]]
 
 
@@ -111,3 +111,19 @@ def buttons_first(answer):
         return c["component"] in ("Button", "MaterialButton", "MaterialMenu") or (
             c["component"] in ("Row", "MaterialRow") and all(only_buttons(comps[i]) for i in c["children"]))
     return only_buttons(first)
+
+
+def decision_rows(answer):
+    """Every decision row in a panel as [(its text, the answer's component, [option values], the value shown)], in order."""
+    messages = a2ui_messages(answer)
+    comps = {c["id"]: c for c in comps_of(messages)}
+    if not any("updateDataModel" in m for m in messages):
+        return []
+    model = model_of(messages)
+    rows = []
+    for cid, c in comps.items():
+        tail = cid.rsplit("-", 1)[-1]
+        if tail.startswith("a") and tail[1:].isdigit() and c["component"] in ("MaterialSelect", "MaterialInput"):
+            rows.append((int(tail[1:]), comps[cid.rsplit("-", 1)[0] + "-q" + tail[1:]]["text"], c,
+                         [o["value"] for o in c.get("options", [])], resolve(model, c["value"]["path"])))
+    return [r[1:] for r in sorted(rows, key=lambda r: r[0])]

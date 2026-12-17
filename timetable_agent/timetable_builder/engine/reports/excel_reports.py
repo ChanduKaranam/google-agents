@@ -10,6 +10,7 @@ Period times come from the time grid, so a 9:00 start (2nd year) and an 8:30 sta
 """
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.worksheet.pagebreak import Break
 
 from timetable_builder.engine.reports.grid_view import COLOURS, section_grid
 from timetable_builder.engine.scheduling.checker import types_and_limits
@@ -22,6 +23,9 @@ THIN = Side(style="thin")
 BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 CENTRE = Alignment(horizontal="center", vertical="center", wrap_text=True)
 BOLD = Font(bold=True)
+FIRST_W, PERIOD_W, BREAK_W = 10, 18, 9  # column widths: the day / Sl. No. column, a period, a break
+GAP = 4  # empty rows between one section's signatures and the next section, which also starts a new printed page
+ACTIVITY_NAMES = {"LIB": "LIBRARY HOURS", "SPORTS": "PHYSICAL EDUCATION"}  # as the university's sheets name them, when no name is stored
 
 
 def _clock(text):
@@ -62,6 +66,12 @@ def _name(data, faculty_id):
     return next((f.get("name", faculty_id) for f in data.get("faculty", []) if f["faculty_id"] == faculty_id), faculty_id)
 
 
+def _who(data, faculty_id):
+    """A teacher as the sheets list them: the name, then the code in brackets ("Dr. A. One (T001)"); the code alone when no name is known."""
+    name = _name(data, faculty_id)
+    return f"{name} ({faculty_id})" if name != faculty_id else str(faculty_id)
+
+
 def _put(ws, row, col, value, bold=False, merge_to=None, border=True, fill=None):
     cell = ws.cell(row, col, value)
     cell.alignment = CENTRE
@@ -87,32 +97,75 @@ def _subject_text(item):
     return item["subjectId"] + (f" ({'/'.join(batches)})" if batches else "")
 
 
+def _lines(text, width):
+    """How many lines `text` takes in a wrapped cell `width` wide (bold text: about 0.8 characters for each unit of width)."""
+    cap, total = max(1, int(width * 0.8)), 0
+    for part in str(text if text is not None else "").split("\n"):
+        line, count = 0, 1
+        for word in part.split():
+            while len(word) > cap:  # a word longer than the cell is cut over several lines
+                count += 1 if line else 0
+                line, word = 0, word[cap:]
+                count += 1 if word else 0
+            if line and line + 1 + len(word) > cap:
+                count, line = count + 1, len(word)
+            else:
+                line += (1 if line else 0) + len(word)
+        total += count
+    return total
+
+
+def _tall(ws, row, *cells):
+    """Make `row` tall enough for every (text, width) to show whole, never lower than it is."""
+    need = max([_lines(text, width) for text, width in cells] or [1]) * 15.5 + 4
+    ws.row_dimensions[row].height = max(ws.row_dimensions[row].height or 0, need, 20)
+
+
 def _signatures(ws, row, last_col):
-    for col, text in ((2, "Time Table Coordinator"), (max(5, last_col // 2 + 1), "Director"), (last_col - 1, "Dean, SoET")):
-        _put(ws, row, col, text, bold=True, border=False)
+    """Three signature labels, each over enough columns to be read in full, none over another."""
+    middle = max(5, last_col // 2 + 1)
+    for col, text, width in ((2, "Time Table Coordinator", 3), (middle, "Director", 2), (max(last_col - 1, middle + 2), "Dean, SoET", 2)):
+        _put(ws, row, col, text, bold=True, border=False, merge_to=col + width - 1)
 
 
-def class_sheet(ws, data, timetable, section, settings=None):
+def _codes(sub, name):
+    """(course code, short code) of a subject row. A row read back from the database keeps the short code (MAT) as its subject
+    code and the course code (25BEPHY101) apart; a typed or uploaded row has the course code as its subject code."""
+    if (sub.get("source") or {}).get("file") == "database":
+        return str(sub.get("course_code") or ""), str(sub.get("subject_code") or name)
+    return str(sub.get("subject_code") or ""), str(sub.get("short_name") or name)
+
+
+def class_sheet(ws, data, timetable, section, settings=None, top=1):
+    """One section's week from row `top` down; returns the first free row under it, so another section can be put below."""
     s = settings or {}
+    o = top - 1  # rows of a section further down the sheet move down by this much
     info = _row(data, section)
     grid = section_grid(data, timetable, section)
     cols = _columns(grid["periods"])
     last = len(cols) + 1
-    for r, text in enumerate([s.get("school", ""), s.get("department", ""), "Time Table"], start=1):
+    for r, text in enumerate([s.get("school", ""), s.get("department", ""), "Time Table"], start=1 + o):
         _put(ws, r, 1, text, bold=True, merge_to=last, border=False)
-    _put(ws, 4, 1, f"Academic Year : {s.get('academic_year', '')}", merge_to=3, border=False)
-    _put(ws, 4, 4, f"Semester : {ROMAN.get(info.get('semester'), info.get('semester', ''))}", merge_to=last, border=False)
-    _put(ws, 5, 1, f"Class Advisor : {s.get('advisor', '')}", merge_to=3, border=False)
-    _put(ws, 5, 4, f"Section : {section}", merge_to=last, border=False)
-    _put(ws, 6, 1, f"Semester Commences : {s.get('starts', '')}", merge_to=3, border=False)
-    _put(ws, 6, 4, f"Semester Ends : {s.get('ends', '')}", merge_to=last, border=False)
-    _put(ws, 7, 1, "PERIOD", bold=True)
-    _put(ws, 8, 1, "Day/Time", bold=True)
+    _put(ws, 4 + o, 1, f"Academic Year : {s.get('academic_year', '')}", merge_to=3, border=False)
+    _put(ws, 4 + o, 4, f"Semester : {ROMAN.get(info.get('semester'), info.get('semester', ''))}", merge_to=last, border=False)
+    _put(ws, 5 + o, 1, f"Class Advisor : {s.get('advisor', '')}", merge_to=3, border=False)
+    _put(ws, 5 + o, 4, f"Section : {section}", merge_to=last, border=False)
+    _put(ws, 6 + o, 1, f"Semester Commences : {s.get('starts', '')}", merge_to=3, border=False)
+    _put(ws, 6 + o, 4, f"Semester Ends : {s.get('ends', '')}", merge_to=last, border=False)
+    _put(ws, 7 + o, 1, "PERIOD", bold=True)
+    _put(ws, 8 + o, 1, "Day/Time", bold=True)
     for i, col in enumerate(cols, start=2):
-        _put(ws, 7, i, col.get("number", ""), bold=True)
-        _put(ws, 8, i, col["label"], bold=True)
+        _put(ws, 7 + o, i, col.get("number", ""), bold=True)
+        _put(ws, 8 + o, i, col["label"], bold=True)
+    widths = {1: FIRST_W}
+    for i, col in enumerate(cols, start=2):
+        widths[i] = PERIOD_W if col["kind"] == "period" else BREAK_W
+    for i, width in widths.items():  # wide enough for names to show; a section with more periods only widens it
+        letter = openpyxl.utils.get_column_letter(i)
+        ws.column_dimensions[letter].width = max(ws.column_dimensions[letter].width or 0, width)
+    wide = lambda first, lastp: sum(widths.get(i, PERIOD_W) for i in range(first, lastp + 1))  # noqa: E731
     days = grid["days"]
-    top = 9
+    top = 9 + o
     for d, day in enumerate(days):
         room_row, subject_row = top + 2 * d, top + 2 * d + 1
         _put(ws, room_row, 1, DAY_NAMES[day], bold=True)
@@ -127,31 +180,48 @@ def class_sheet(ws, data, timetable, section, settings=None):
             first, lastp = at[item["periods"][0]], at[item["periods"][-1]]
             kind = grid["cells"][day][item["periods"][0]]["kind"]
             _put(ws, room_row, first, _room_text(item), merge_to=lastp)
-            _put(ws, subject_row, first, _subject_text(item), bold=True, merge_to=lastp, fill=COLOURS.get(kind))
+            who = ", ".join(grid["cells"][day][item["periods"][0]]["teachers"])  # the teachers' codes under the subject
+            shown = _subject_text(item) + (f"\n{who}" if who else "")
+            _put(ws, subject_row, first, shown, bold=True, merge_to=lastp, fill=COLOURS.get(kind))
+            _tall(ws, room_row, (_room_text(item), wide(first, lastp)))
+            _tall(ws, subject_row, (shown, wide(first, lastp)))
     for i, c in enumerate(cols, start=2):
         if c["kind"] == "break":
             ws.merge_cells(start_row=top, start_column=i, end_row=top + 2 * len(days) - 1, end_column=i)
             _put(ws, top, i, c["name"], bold=True)
     row = top + 2 * len(days)
     _put(ws, row, 1, "Course Allocation", bold=True, merge_to=last)
-    for col, text in ((1, "Sl. No."), (2, "Course Code"), (3, "Course Name"), (6, "Short Code"), (7, "Course Faculty")):
-        _put(ws, row + 1, col, text, bold=True)
+    for col, text, to in ((1, "Sl. No.", None), (2, "Course Code", None), (3, "Course Name", 5), (6, "Short Code", None), (7, "Course Faculty", last)):
+        _put(ws, row + 1, col, text, bold=True, merge_to=to)
     mine = timetable.get(section, {"classes": [], "teaching": []})
     # a class is named by its subject's label ("Maths", "C lab"); a subject with no semester counts for every semester
     subjects = {label(x): x for x in data.get("subjects", []) if x.get("programme") == info.get("programme")
                 and x.get("semester") in (None, "", info.get("semester"))}
     row += 2
-    for n, code in enumerate(sorted({c["subjectId"] for c in mine["classes"]}), start=1):
-        sub = subjects.get(code, {})
-        teachers = sorted({_name(data, t["facultyId"]) for t in mine["teaching"] if t["subjectId"] == code})
-        for col, text in ((1, n), (2, sub.get("subject_code", "")), (3, sub.get("name", code)), (6, code), (7, ", ".join(teachers))):
-            _put(ws, row, col, text)
-        row += 1
     types, _ = types_and_limits(data)
-    for code in sorted({c["subjectId"] for c in mine["classes"] if types.get(c["subjectId"]) == "activity"}):
-        _put(ws, row, 2, f"{code} - {subjects.get(code, {}).get('name', code)}", border=False, merge_to=last)
+    taught = {code: sorted({_who(data, t["facultyId"]) for t in mine["teaching"] if t["subjectId"] == code}) for code in {c["subjectId"] for c in mine["classes"]}}
+    notes = []  # an activity nobody takes (library, sports) is a note under the table, not a row of it
+    n = 0
+    for code in sorted(taught):
+        sub = subjects.get(code, {})
+        course, short = _codes(sub, code)
+        if types.get(code) == "activity" and not taught[code]:
+            named = str(sub.get("name") or "").strip()
+            named = named if named and named.casefold() not in (code.casefold(), short.casefold()) else ACTIVITY_NAMES.get(short.upper(), "")
+            notes.append(f"{short} - {named}" if named else short)
+            continue
+        n += 1
+        name, who = str(sub.get("name", code)), ", ".join(taught[code])
+        for col, text, to in ((1, n, None), (2, course, None), (3, name, 5), (6, short, None), (7, who, last)):
+            _put(ws, row, col, text, merge_to=to)  # the name has three columns and the faculty the rest of the row: nothing is cut
+        _tall(ws, row, (course, wide(2, 2)), (name, wide(3, 5)), (short, wide(6, 6)), (who, wide(7, last)))
+        row += 1
+    for text in notes:
+        _put(ws, row, 2, text, border=False, merge_to=last)
         row += 1
     _signatures(ws, row + 2, last)
+    ws.row_breaks.append(Break(id=row + 2))  # the next section starts a new printed page
+    return row + 3 + GAP
 
 
 def master_sheet(ws, data, timetable, programme, year, settings=None):
@@ -260,6 +330,22 @@ def faculty_sheet(ws, data, timetable, faculty_id, settings=None):
     _put(ws, r, 3, f"Theory : {theory}", border=False)
     _put(ws, r, 5, f"Practical : {practical}", border=False)
     _put(ws, r, 7, f"Total Workload = {theory + practical}", bold=True, border=False)
+
+
+def write_branches(path, tabs):
+    """One workbook with a tab for each name of `tabs` ({name: [(data, timetable, section, settings)]}), each tab holding its
+    sections' weeks one under another, as the university's sheets do. Nothing to write is an error."""
+    if not any(tabs.values()):
+        raise ValueError("no sections to write")
+    book = openpyxl.Workbook()
+    book.remove(book.active)
+    for name, parts in tabs.items():
+        ws = book.create_sheet(str(name)[:31])
+        row = 1
+        for data, timetable, section, settings in parts:
+            row = class_sheet(ws, data, timetable, section, settings, top=row)
+    book.save(path)
+    return path
 
 
 def write_reports(path, data, timetable, kind, names=None, settings=None):

@@ -35,6 +35,35 @@ def test_the_program_checks_each_change_the_ai_gives():
     assert DATA["rooms"][1].get("seats") is None  # the data itself is not touched
 
 
+LABS = [{"programme": "CSE", "lab_name": "C lab", "rooms": ["L1"]}, {"programme": "ECE", "lab_name": "C lab", "rooms": ["L1", "L2"]}]
+
+
+def test_each_room_change_says_which_labs_the_room_is_for():
+    data = {**DATA, "rooms": DATA["rooms"] + [{"room": "L9", "type": "lab"}], "labs": LABS + [{"programme": "CSE", "lab_name": "C lab", "rooms": ["L1", "L1"]}]}  # the same lab twice is said once
+    shown, _, _ = read_changes(data, {"changes": [
+        {"sheet": "rooms", "where": {"room": "A101"}, "set": {"seats": 70}},
+        {"sheet": "rooms", "where": {"room": "L1"}, "set": {"seats": 30}},
+        {"sheet": "rooms", "where": {"room": "L2"}, "set": {"seats": 30}},
+        {"sheet": "rooms", "where": {"room": "L9"}, "set": {"seats": 30}},
+        {"sheet": "rooms", "add": {"room": "L5", "type": "lab", "seats": 30}},
+        {"sheet": "sections", "where": {"section": "1CSE01"}, "set": {"students": 72}}]})
+    used = {r["row"]: r["for"] for r in shown}
+    assert used["A101"] == "Classroom" and used["L1"] == "CSE · C lab, ECE · C lab" and used["L2"] == "ECE · C lab"
+    assert used["L9"] == "No lab uses it" and used["L5"] == "No lab uses it" and used["1CSE01"] == ""
+
+
+def test_the_change_screen_has_a_for_column_with_the_labs(screen_on, monkeypatch):
+    context = ready(count="1")
+    context.state["inputs"] = combine_inputs.replace_kinds(context.state["inputs"], {"rooms": DATA["rooms"], "labs": LABS}, "file")
+    agent_state.save_all(context.state)
+    monkeypatch.setattr(models, "understand", lambda prompt: json.dumps(
+        {"changes": [{"sheet": "rooms", "where": {"type": "lab"}, "set": {"seats": 30}}], "unclear": ""}))
+    agent_tools.change_data("keep 30 seats for all labs", context)
+    table = next(c for c in comps_of(a2ui_messages(callbacks.draw_screen(context))) if c["component"] == "DataTable")
+    assert [c["header"] for c in table["columns"]] == ["Sheet", "Row", "For", "Column", "Now", "New"]
+    assert [(r["row"], r["for"]) for r in table["rows"]] == [("L1", "CSE · C lab, ECE · C lab"), ("L2", "ECE · C lab")]
+
+
 def test_a_change_in_words_is_shown_and_saved_only_on_save(screen_on, monkeypatch):
     context = ready(count="1")
     data = agent_state.data_of(context.state)

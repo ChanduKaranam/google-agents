@@ -63,6 +63,14 @@ def find(docs, scope):
             "branches": sorted(set(branches)), "others": sorted(set(others))}
 
 
+def branches_of(docs, scope, number):
+    """(the scope's branches that version `number` of its term holds, its other branches), as find says for the open one."""
+    mine, others = [], []
+    for _, doc in docs.list(f"terms/{term_id(scope)}/versions/{number}/sections"):
+        (mine if _mine(doc, scope) else others).append(str(doc.get("programme") or ""))
+    return sorted(set(mine)), sorted(set(others))
+
+
 def listing(docs):
     """Every saved timetable, newest term first: one row for each branch, year and semester of each term's draft (else its
     published version): {"key", "academic_year", "year", "semester", "branch", "sections", "version", "draft"}. `draft` is
@@ -348,7 +356,7 @@ def from_import(docs, path, scope, sections):
         for sid, n in mine.items():
             counts.setdefault((doc.get("programme"), sid), Counter())[n] += 1
     given = {(doc.get("programme"), t["subjectId"]) for doc in sections.values() for t in doc.get("teaching") or []}
-    subject_rows = [{"programme": prog, "subject_code": sid, "name": name(sid)[0], "type": kind(sid),
+    subject_rows = [{"programme": prog, "subject_code": sid, "course_code": str((subjects.get(sid) or {}).get("courseCode") or ""), "name": name(sid)[0], "type": kind(sid),
                      "periods_per_week": seen.most_common(1)[0][0], "semester": scope.get("semester"),
                      **({} if (prog, sid) in given else {"no_teacher": True}),  # library and the like
                      "source": {"file": "database", "sheet": None, "row": None}} for (prog, sid), seen in sorted(counts.items())]

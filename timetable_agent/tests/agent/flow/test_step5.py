@@ -304,6 +304,84 @@ def test_new_rooms_are_checked_first_and_saving_writes_rooms_and_each_department
     assert "Every lab batch has its own lab room" in panel
 
 
+def short_labs(slot2=("Mon", [1, 2], "08:30", "10:30")):
+    """Two sections with the C lab on Monday P1-P2 and only two lab rooms (30 seats, 60 students: two batches each): the second is short."""
+    context = ready(count="2")
+    rooms = [{"room": "A922", "type": "lab", "seats": 30}, {"room": "A905", "type": "lab", "seats": 30},
+             {"room": "A901", "type": "class", "department": "CSE", "seats": 60}, {"room": "A902", "type": "class", "department": "CSE", "seats": 60}]
+    labs = [{"lab_name": "Problem solving using C lab", "programme": "CSE", "rooms": ["A922", "A905"]}]
+    context.state["inputs"] = combine_inputs.replace_kinds(context.state["inputs"], {"rooms": rooms, "labs": labs, "subjects": SUBJECTS[:1]}, "file")
+    agent_state.save_all(context.state)
+    turn(context, "step4_start", {})
+    form = turn(context, "step5_start", {})
+    turn(context, "step5_rooms", form_values(form))
+    lab = lambda day, periods, start, end: {"subjectId": "Problem solving using C lab", "type": "lab", "day": day, "start": start, "end": end,  # noqa: E731
+                                            "periods": periods, "rooms": []}
+    context.state["flow_timetable"] = {"1CSE01": {"classes": [lab("Mon", [1, 2], "08:30", "10:30")], "teaching": []},
+                                       "1CSE02": {"classes": [lab(*slot2)], "teaching": []}}
+    return context, turn(context, "step5_start", {})
+
+
+def fix_dropdowns(answer):
+    """The dropdown of each lab short of rooms: [(its question, [option values], the value shown first)]."""
+    messages = a2ui_messages(answer)
+    comps = {c["id"]: c for c in comps_of(messages)}
+    return [(comps[c["id"].replace("-a", "-q")]["text"], [o["value"] for o in c["options"]], resolve(model_of(messages), c["value"]["path"]))
+            for c in comps.values() if c["component"] == "MaterialSelect" and c["id"].rsplit("-", 1)[-1].startswith("a") and "doubts" in str(c["value"])]
+
+
+def test_labs_short_of_rooms_are_one_short_line_each_with_a_fix_to_pick(screen_on):
+    context, answer = short_labs()
+    (question, values, shown), = fix_dropdowns(answer)
+    assert question == "1. Problem solving using C lab: up to 2 more rooms needed at the busiest time (Mon P1–P2), 1 class in 1 section."
+    assert values == ["move", "rooms", "skip"] and shown == "move"
+    assert not any("more room" in t and t.startswith("⚠️ Problem solving") for t in texts(answer))  # not a long line for each time
+    assert any("1 lab is short of rooms" in t for t in texts(answer)) and "Apply fixes" in texts(answer)
+    assert "Every lab batch has its own lab room" not in " ".join(texts(answer))
+
+
+def test_the_move_fix_puts_the_class_at_a_time_with_a_free_room(screen_on):
+    context, answer = short_labs()
+    fixed = turn(context, "step5_fix", {"count": "1", "a1": "move"})
+    assert "Moved 1 class to a time when a room is free" in fixed.parts[0].text
+    week = context.state["flow_timetable"]["1CSE02"]["classes"][0]
+    assert (week["day"], week["periods"]) != ("Mon", [1, 2]) and context.state["class_changes"][0]["section"] == "1CSE02"
+    assert not fix_dropdowns(fixed) and "Every lab batch has its own lab room" in " ".join(texts(fixed))
+
+
+def test_the_rooms_fix_opens_the_rooms_form_and_skip_changes_nothing(screen_on):
+    context, _ = short_labs()
+    form = turn(context, "step5_fix", {"count": "1", "a1": "rooms"})
+    assert "Add rooms for Problem solving using C lab" in form.parts[0].text
+    assert any(c["component"] == "MaterialInput" and c["id"].endswith("-r1") for c in comps_of(a2ui_messages(form)))
+    context, _ = short_labs()
+    left = turn(context, "step5_fix", {"count": "1", "a1": "skip"})
+    assert "Nothing changed" in left.parts[0].text and len(fix_dropdowns(left)) == 1 and not context.state.get("class_changes")
+
+
+def test_a_lab_with_no_free_time_can_only_get_rooms_or_be_left(screen_on):
+    full = [(d, p, s, e) for d in ("Mon", "Tue", "Wed", "Thu", "Fri") for p, s, e in (([1, 2], "08:30", "10:30"), ([3, 4], "10:45", "12:45"), ([5, 6], "13:45", "15:35"))]
+    context, answer = short_labs()
+    context.state["flow_timetable"]["1CSE01"]["classes"] = [{"subjectId": "Problem solving using C lab", "type": "lab", "day": d, "start": s, "end": e,
+                                                             "periods": p, "rooms": []} for d, p, s, e in full]
+    (question, values, shown), = fix_dropdowns(turn(context, "step5_start", {}))
+    assert values == ["rooms", "skip"] and shown == "rooms"  # no time has a room free for it: moving cannot help
+
+
+def test_one_entry_for_each_lab_with_its_worst_time_and_every_section(screen_on):
+    from timetable_builder.agent.steps.step5 import lab_fix_options, lab_fix_question, lab_room_fixes
+    p = lambda sec, day, periods, got, free=(): {"code": "lab_rooms_short", "subject": "C lab", "section": sec, "day": day,  # noqa: E731
+                                                  "periods": periods, "need": 2, "got": got, "free_times": list(free)}
+    none = {"code": "lab_without_rooms", "subject": "M lab", "section": "1CSE09", "day": "Mon", "periods": [1, 2], "need": 2, "got": 0}
+    fixes = {f["subject"]: f for f in lab_room_fixes([p("1CSE01", "Mon", [1, 2], 1), p("1CSE02", "Tue", [5, 6], 0, ["Wed P3–P4"]), p("1CSE03", "Fri", [1, 2], 1), none])}
+    c = fixes["C lab"]
+    assert (c["short"], c["when"], c["classes"], c["sections"]) == (2, "Tue P5–P6", 3, ["1CSE01", "1CSE02", "1CSE03"])
+    assert c["moves"] == [["1CSE02", "Tue", "Wed", "P3"]] and [o["value"] for o in lab_fix_options(c)] == ["move", "rooms", "skip"]
+    assert lab_fix_question(c) == "C lab: up to 2 more rooms needed at the busiest time (Tue P5–P6), 3 classes in 3 sections."
+    assert fixes["M lab"]["none"] and lab_fix_question(fixes["M lab"]) == "M lab: no room is named for it (1CSE09)."
+    assert [o["value"] for o in lab_fix_options(fixes["M lab"])] == ["rooms", "skip"]
+
+
 def test_the_ai_is_never_offered_a_lab_the_file_already_names(monkeypatch):
     from timetable_builder.agent.steps.step5 import lab_aliases
     state, ai, data = _alias_state(monkeypatch, '{"matches": [{"n": 1, "subject": "Problem solving using C lab"}]}')
@@ -469,3 +547,10 @@ def test_rooms_of_labs_that_match_no_subject_here_do_not_block(screen_on):
     plan = room_plan(agent_state.data_of(context.state), context.state["scope"], context.state.get("lab_aliases"))
     assert ("X1", "other", None) in [(r["room"], r["kind"], r["seats"]) for r in plan]  # it is in the plan, but not this step's
     assert seats_missing(context.state) == []
+
+
+def test_the_rooms_table_has_no_heading_line_and_no_kept_free_line(screen_on):
+    context, answer = short_labs()
+    shown = " ".join(texts(answer))
+    assert "each department's labs with their rooms" not in shown and "kept free of the other saved timetables" not in shown
+    assert any(c["component"] == "DataTable" and c["columns"][0]["header"] == "Department" for c in comps_of(a2ui_messages(answer)))

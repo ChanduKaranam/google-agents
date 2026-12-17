@@ -30,6 +30,14 @@ def weeks(answer):
     return {t["title"]: comps[t["child"]] for t in tabs}
 
 
+def subject_tabs(answer):
+    """The subjects of step 4, one tab for each branch: {branch: its DataTable}."""
+    comps = comps_of(a2ui_messages(answer))
+    by_id = {c["id"]: c for c in comps}
+    group = next(c for c in comps if c["component"] == "MaterialTabs" and by_id[by_id[c["children"][0]]["children"][0]]["columns"][0]["header"] == "Code")
+    return {by_id[t]["label"]: by_id[by_id[t]["children"][0]] for t in group["children"]}
+
+
 def filled(week):
     return [v for row in map(joined, week["rows"]) for k, v in row.items() if k != "day" and v not in ("—", "")]
 
@@ -62,7 +70,9 @@ def test_typed_subjects_fill_every_section_week(screen_on):
         cells = filled(week)
         assert len(cells) == 7 and sum(c.startswith("Maths") for c in cells) == 3 and sum(c == "Physics lab" for c in cells) == 2
     assert any("CSE: 3 subjects (2 theory, 1 lab) · 7 of 35 periods a week" in t for t in texts(answer))
-    table = next(c for c in comps_of(a2ui_messages(answer)) if c["component"] == "DataTable" and c["columns"][0]["header"] == "Branch")
+    assert list(subject_tabs(answer)) == ["CSE"]
+    table = subject_tabs(answer)["CSE"]
+    assert [c["header"] for c in table["columns"]] == ["Code", "Subject", "Type", "Periods"]  # the branch is the tab, not a column
     assert [r["periods"] for r in table["rows"]] == ["3 a week, 1 at a time", "2 a week, 1 at a time", "2 a week, 2 in a row"]
     buttons = [c["action"]["event"]["name"] for c in comps_of(a2ui_messages(answer)) if c["component"] == "Button"]
     assert buttons == ["step4_change", "step5_start"]  # Next: rooms
@@ -111,6 +121,9 @@ def test_with_two_branches_each_branch_gets_only_its_own_subjects(screen_on):
     shown = weeks(answer)
     assert all(c.startswith("Maths") for c in filled(shown["1CSE01"])) and len(filled(shown["1CSE01"])) == 3
     assert all(c.startswith("Circuits") for c in filled(shown["1ECE01"])) and len(filled(shown["1ECE01"])) == 4
+    tabs = subject_tabs(answer)  # a tab for each branch with only its own subjects
+    assert list(tabs) == ["CSE", "ECE"]
+    assert [r["name"] for r in tabs["CSE"]["rows"]] == ["Maths"] and [r["name"] for r in tabs["ECE"]["rows"]] == ["Circuits"]
 
 
 def test_a_file_uploaded_in_step_4_brings_its_subjects_but_never_changes_the_sections_or_times(tmp_path, screen_on):

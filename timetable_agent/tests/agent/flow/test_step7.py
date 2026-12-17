@@ -52,7 +52,7 @@ def test_step_6_leads_to_the_final_timetable_with_save_and_publish(screen_on, me
     answer = turn(context, "step7_start", {})
     ids_ok(a2ui_messages(answer))
     assert context.state["step"] == 7 and "timetable is beside the chat" in answer.parts[0].text
-    assert buttons(answer) == ["home_list", "step7_save", "step7_publish"]
+    assert buttons(answer) == ["home_list", "step7_save", "step7_publish", "step7_export"]
     assert pills(answer) == ["Not saved", "No clashes", "1 section"] and "Step 7 of 7 · Final timetable" in texts(answer)
     assert memory_docs.docs == {}  # looking saves nothing
 
@@ -139,7 +139,7 @@ def test_a_database_that_cannot_be_reached_saves_nothing_and_says_so(screen_on, 
     answer = turn(context, "step7_save", {})
     assert "Could not save to the database (PermissionError). Nothing was saved." in answer.parts[0].text
     assert not (context.state.get("version") or {}).get("number")
-    assert buttons(turn(context, "step7_publish", {})) == ["home_list", "step7_save", "step7_publish"]  # no confirm
+    assert buttons(turn(context, "step7_publish", {})) == ["home_list", "step7_save", "step7_publish", "step7_export"]  # no confirm
 
 
 def imported(docs):
@@ -222,14 +222,14 @@ def test_an_opened_timetable_shows_the_week_with_short_labels_and_no_save_until_
     assert "CSE, Year 1, Semester 1" in texts(answer)
     assert not any("Step" in t for t in texts(answer))
     assert next(c["cardTitle"] for c in comps_of(a2ui_messages(answer)) if c["component"] == "Canvas") == "Timetable"
-    assert buttons(answer) == ["home_list"]
+    assert buttons(answer) == ["home_list", "step7_export"]
     menu = next(c for c in comps_of(a2ui_messages(answer)) if c["component"] == "MaterialMenu")
     assert [o["label"] for o in menu["options"]] == ["Subjects", "Rooms", "Teachers"]
     week = week_of(answer)
     assert week["Mon"]["P1"] == "Maths · Sample One · A901" and "Tea 10:30–10:45" in break_headers(answer)
     assert week["Wed"]["P3"] == "C programming lab · Sample One, Sample Two · B1 L1, B2 L2"
     saved = turn(context, "step7_save", {})
-    assert buttons(saved) == ["home_list", "step7_publish"] and pills(saved)[0] == "Draft v4"
+    assert buttons(saved) == ["home_list", "step7_publish", "step7_export"] and pills(saved)[0] == "Draft v4"
 
 
 def test_with_nothing_to_check_there_is_no_list(screen_on, memory_docs):
@@ -247,9 +247,9 @@ def test_looking_at_a_step_changes_nothing_and_leads_back(screen_on, memory_docs
         assert title in root["cardTitle"] and "Step" not in root["cardTitle"]
         assert "step7_start" in buttons(screen) and not any("of 7" in t for t in texts(screen))
         back = turn(context, "step7_start", {})
-        assert buttons(back) == ["home_list"] and {k: context.state[k] for k in before} == before
+        assert buttons(back) == ["home_list", "step7_export"] and {k: context.state[k] for k in before} == before
     assert any("places every class again" in t for t in texts(turn(context, "step7_edit", {"what": "subjects"})))
-    assert buttons(turn(context, "step7_edit", {"what": None})) == ["home_list"]
+    assert buttons(turn(context, "step7_edit", {"what": None})) == ["home_list", "step7_export"]
 
 
 def test_saving_the_subjects_or_rooms_form_unchanged_keeps_every_class_where_it_is(screen_on, memory_docs):
@@ -268,9 +268,9 @@ def test_a_class_moved_by_typing_changes_only_that_section_and_can_be_undone(scr
     assert week_of(answer, "1CSE02")["Fri"]["P3"] == "Maths · Sample One · A902" and week_of(answer, "1CSE02")["Thu"]["P2"] == "—"
     assert week_of(answer) == week_of(first)  # the other section is as it was
     assert next(c for c in comps_of(a2ui_messages(answer)) if c["component"] == "MaterialTabs")["activeTab"] == 1  # the changed one is shown
-    assert buttons(answer) == ["home_list", "step7_undo", "step7_save", "step7_publish"] and pills(answer)[0] == "Not saved"
+    assert buttons(answer) == ["home_list", "step7_undo", "step7_save", "step7_publish", "step7_export"] and pills(answer)[0] == "Not saved"
     back = turn(context, "step7_undo", {})
-    assert week_of(back, "1CSE02") == week_of(first, "1CSE02") and buttons(back) == ["home_list"]
+    assert week_of(back, "1CSE02") == week_of(first, "1CSE02") and buttons(back) == ["home_list", "step7_export"]
     assert not agent_tools.undo_class_change(context)["ok"]
     agent_tools.put_class("1CSE02", "Maths", "Fri", "P3", context)
     turn(context, "step7_save", {})

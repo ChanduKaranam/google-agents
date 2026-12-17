@@ -52,7 +52,7 @@ def change_reply(state, name):
 
 STEP_ACTIONS = ("step1_details", "step1_sections", "step1_change", "step2_start", "step2_times", "step2_change", "step3_start",
                 "step4_start", "step4_subjects", "step4_change", "step4_add", "step4_remove", "step4_undo", "step6_start", "step6_check", "step6_answer", "step6_edit", "step6_add", "step6_save", "step5_start", "step5_rooms", "step5_change", "step5_add",
-                "step7_start", "step7_edit", "step7_undo", "step7_save", "step7_publish", "step7_confirm", "step7_over", "step4_keep", "step5_keep", "home_list", "home_open", "home_new", "home_fresh", "home_existing", "home_pick", "home_use", "home_branch", "home_teachers", "home_back", "change_save", "change_cancel")
+                "step7_start", "step7_edit", "step7_export", "home_export", "step7_undo", "step7_save", "step7_publish", "step7_confirm", "step7_over", "step4_keep", "step5_keep", "step5_fix", "home_list", "home_open", "home_new", "home_fresh", "home_existing", "home_pick", "home_use", "home_branch", "home_teachers", "home_back", "change_save", "change_cancel")
 
 
 def step_reply(state, name, context):

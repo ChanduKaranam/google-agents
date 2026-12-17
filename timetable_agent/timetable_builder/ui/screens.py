@@ -284,10 +284,12 @@ LONG = 10  # a table with more rows than this gets a search box (a table shows 1
 ALL_BRANCHES = "all"  # the Branch dropdown's first choice
 
 
-def home_panel(surface_id, rows, note="", branches=(), branch="", pick=False):
+def home_panel(surface_id, rows, note="", branches=(), branch="", pick=False, export=None):
     """The saved timetables (versions.listing rows), each with an Open button, under Create new timetable and a Branch
     dropdown: picking one sends `home_branch` at once ("" is every branch). `branch`: the one shown now.
-    `pick`: choosing the one a new timetable is filled in from, so each has Use this (`home_use`) and the way back on top."""
+    `pick`: choosing the one a new timetable is filled in from, so each has Use this (`home_use`) and the way back on top.
+    `export` (agent.steps.export.export_bar) adds a line under them: a Semester, a Published/Draft and a Branch dropdown, and
+    an Export button (the file is Excel), which sends the three (`home_export`)."""
     s = surface_id
     head = f"{len(rows)} timetable{'s' if len(rows) != 1 else ''}" + (f" · {branch}" if branch else "")
     comps = [_flat_button(f"{s}-new", "Back", "home_new", icon="arrow_back")] if pick else \
@@ -304,6 +306,18 @@ def home_panel(surface_id, rows, note="", branches=(), branch="", pick=False):
         top.append(f"{s}-people")
     comps.append({"id": f"{s}-top", "component": "Row", "align": "center", "children": top})
     body = [f"{s}-top"]
+    model = {"home": {"branch": branch or ALL_BRANCHES}}
+    if export and not pick:
+        model["export"] = {"semester": export["semester"], "status": export["status"], "branch": ALL_BRANCHES}
+        pick_from = lambda key, label, options: {"id": f"{s}-x{key}", "component": "MaterialSelect", "label": label, "options": options,  # noqa: E731
+                                                  "value": {"path": f"/export/{key}"}}
+        comps += [pick_from("semester", "Semester", export["semesters"]),
+                  pick_from("status", "Version", [{"label": "Published", "value": "published"}, {"label": "Draft", "value": "draft"}]),
+                  pick_from("branch", "Branch", [{"label": "All branches", "value": ALL_BRANCHES}] + [{"label": b, "value": b} for b in export["branches"]])]
+        comps += _button(f"{s}-export", "Export", "home_export", {"prompt": "Export to Excel", **{k: {"path": f"/export/{k}"} for k in ("semester", "status", "branch")}})
+        comps.append({"id": f"{s}-xrow", "component": "MaterialRow", "align": "start", "style": {"gap": "16px"},  # the button has space above it that already puts it level with the boxes (measured in the app)
+                      "children": [f"{s}-xsemester", f"{s}-xstatus", f"{s}-xbranch", f"{s}-export"]})
+        body.append(f"{s}-xrow")
     if note:
         comps.append({"id": f"{s}-note", "component": "Text", "text": note})
         body.append(f"{s}-note")
@@ -317,7 +331,7 @@ def home_panel(surface_id, rows, note="", branches=(), branch="", pick=False):
                   "rows": [{"key": r["key"], "branch": r["branch"], "year": f"Year {r['year']}", "semester": f"Semester {r['semester']}",
                             "sections": str(r["sections"]), "academic_year": r["academic_year"],
                             "status": f"✏️ Draft v{r['version']}" if r["draft"] else f"✅ Published v{r['version']}"} for r in rows]})
-    return _panel(s, "Choose a timetable" if pick else "Timetables", head, body + [f"{s}-t"], comps, {"home": {"branch": branch or ALL_BRANCHES}}, current=None)
+    return _panel(s, "Choose a timetable" if pick else "Timetables", head, body + [f"{s}-t"], comps, model, current=None)
 
 
 def teachers_panel(surface_id, people, branches=(), branch="", head="", lines=(), back=False):
@@ -401,9 +415,9 @@ def change_panel(surface_id, request, rows, problems=(), unclear="", current=1, 
     lines += [f"⚠️ Not done: {p}." for p in problems] + ([f"❓ {unclear}"] if unclear else [])
     comps = [{"id": f"{s}-l{i}", "component": "Text", "text": line} for i, line in enumerate(lines)]
     comps.append({"id": f"{s}-t", "component": "DataTable", "searchable": True,
-                  "columns": [{"header": h, "field": f} for h, f in (("Sheet", "sheet"), ("Row", "row"), ("Column", "column"),
+                  "columns": [{"header": h, "field": f} for h, f in (("Sheet", "sheet"), ("Row", "row"), ("For", "for"), ("Column", "column"),
                                                                        ("Now", "now"), ("New", "new"))],
-                  "rows": [{**{k: str(r[k]) for k in ("row", "column", "now", "new")}, "sheet": {"time_grid": "Period times", "faculty": "Teachers"}.get(
+                  "rows": [{**{k: str(r[k]) for k in ("row", "column", "now", "new")}, "for": str(r.get("for") or ""), "sheet": {"time_grid": "Period times", "faculty": "Teachers"}.get(
                       r["sheet"], str(r["sheet"]).capitalize())} for r in rows]})
     comps += _button(f"{s}-cancel", "Cancel", "change_cancel", {"prompt": "Cancel the change"}, primary=False)
     comps += _button(f"{s}-save", "Save changes", "change_save", {"prompt": "Save the changes"})
@@ -808,6 +822,7 @@ def final_panel(surface_id, grids, title, name, pills, checks=(), changed=False,
         actions.append(_flat_button(f"{s}-save", "Save draft", "step7_save", "outlined"))
     if can_publish:
         actions.append(_flat_button(f"{s}-pub", "Publish", "step7_publish", "filled"))
+    actions.append(_flat_button(f"{s}-export", "Export to Excel", "step7_export", icon="download"))
     labels = [_pill(f"{s}-p{i}", text, tone) for i, (text, tone) in enumerate(pills)]
     weeks, tabs = week_tabs(s, grids, active=active)
     comps = [_flat_button(f"{s}-all", "All timetables", "home_list", icon="arrow_back"), *actions, *labels, *weeks,
@@ -829,6 +844,43 @@ def free_slots(grids):
     return sum(1 for g in grids for d in g["days"] for c in g["cells"][d].values() if c["kind"] == "free")
 
 
+YES_NO = [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]
+
+
+def decision_block(surface_id, doubts):
+    """The decisions of a step as one block: (components, their ids in order, the data model or None). `doubts` ({"intro", "items",
+    "action", "button", "label", "placeholder"}) lists items as (headline, shown answer, options, kind): options [{"label",
+    "value"}] make a dropdown with the shown answer picked (the first when none is given); kind "yes_no" is a dropdown of
+    Yes/No, "number" a box for a number, and anything else without options a box for free text. One button sends every answer
+    as a1, a2 ... with their count, so every conflict, whatever its kind, is drawn the same way."""
+    if not doubts or not doubts.get("items"):
+        return [], [], None
+    s = surface_id
+    model = {"doubts": {}}
+    context = {"count": str(len(doubts["items"])), "prompt": doubts.get("button", "Save answers")}
+    comps = [{"id": f"{s}-q", "component": "Text", "text": doubts["intro"]}]
+    top = [f"{s}-q"]
+    for i, item in enumerate(doubts["items"], start=1):
+        question, typed = item[0], str(item[1] or "")
+        options = (item[2] if len(item) > 2 else None) or None
+        kind = item[3] if len(item) > 3 else ""
+        if kind == "yes_no" and not options:
+            options = YES_NO
+        if options and not typed:
+            typed = options[0]["value"]
+        model["doubts"][f"a{i}"] = typed
+        label = doubts.get("label", "Answer")
+        answer = ({"id": f"{s}-a{i}", "component": "MaterialSelect", "label": label, "options": options, "value": {"path": f"/doubts/a{i}"}} if options else
+                  {"id": f"{s}-a{i}", "component": "MaterialInput", "label": label,
+                   "placeholder": "A number" if kind == "number" else doubts.get("placeholder", ""), "value": {"path": f"/doubts/a{i}"}})
+        comps += [{"id": f"{s}-q{i}", "component": "Text", "text": f"{i}. {question}"}, answer]
+        top += [f"{s}-q{i}", f"{s}-a{i}"]
+        context[f"a{i}"] = {"path": f"/doubts/a{i}"}
+    comps += _button(f"{s}-save", doubts.get("button", "Save answers"), doubts["action"], context)
+    top.append(f"{s}-save")
+    return comps, top, model
+
+
 def timetable_panel(surface_id, grids, title, head, buttons, current, homes=None, lines=(), table=None, doubts=None):
     """The weeks of the given sections, one tab each, under a heading line. `buttons` is [(label, action name, primary)].
     `homes` ({section: room}) puts each section's room in its empty slots; `lines` are notes under the heading; `table`
@@ -841,23 +893,25 @@ def timetable_panel(surface_id, grids, title, head, buttons, current, homes=None
     for i, line in enumerate(lines):
         comps.append({"id": f"{s}-n{i}", "component": "Text", "text": line})
         top.append(f"{s}-n{i}")
-    model = None
-    if doubts and doubts.get("items"):
-        model = {"doubts": {}}
-        context = {"count": str(len(doubts["items"])), "prompt": doubts.get("button", "Save answers")}
-        comps.append({"id": f"{s}-q", "component": "Text", "text": doubts["intro"]})
-        top.append(f"{s}-q")
-        for i, (question, typed) in enumerate(doubts["items"], start=1):
-            model["doubts"][f"a{i}"] = str(typed or "")
-            comps += [{"id": f"{s}-q{i}", "component": "Text", "text": f"{i}. {question}"},
-                      {"id": f"{s}-a{i}", "component": "MaterialInput", "label": doubts.get("label", "Answer"),
-                       "placeholder": doubts.get("placeholder", ""), "value": {"path": f"/doubts/a{i}"}}]
-            top += [f"{s}-q{i}", f"{s}-a{i}"]
-            context[f"a{i}"] = {"path": f"/doubts/a{i}"}
-        comps += _button(f"{s}-save", doubts.get("button", "Save answers"), doubts["action"], context)
-        top.append(f"{s}-save")
+    extra, ids, model = decision_block(s, doubts)
+    comps += extra
+    top += ids
     for i, one in enumerate([table] if isinstance(table, dict) else table or []):
         one = dict(one)
+        if "tabs" in one:  # a tab for each group (a branch), each with its own table
+            heading = one.get("title")
+            if heading:
+                comps.append({"id": f"{s}-tt{i}", "component": "Text", "text": heading})
+                top.append(f"{s}-tt{i}")
+            ids = []
+            for n, part in enumerate(one["tabs"]):
+                comps += [{"id": f"{s}-t{i}x{n}", "component": "DataTable", "searchable": len(part["rows"]) > LONG,
+                           "columns": part["columns"], "rows": part["rows"]},
+                          {"id": f"{s}-t{i}tab{n}", "component": "MaterialTab", "label": part["label"], "children": [f"{s}-t{i}x{n}"]}]
+                ids.append(f"{s}-t{i}tab{n}")
+            comps.append({"id": f"{s}-t{i}tabs", "component": "MaterialTabs", "children": ids})
+            top.append(f"{s}-t{i}tabs")
+            continue
         heading = one.pop("title", None)  # not `title`: that is the panel's own title
         if heading:
             comps.append({"id": f"{s}-tt{i}", "component": "Text", "text": heading})
@@ -1118,7 +1172,7 @@ def read_subjects(context, branches):
 
 
 # --- step 6: teachers -----------------------------------------------------------------------------------------------------
-def faculty_list(surface_id, head, lines, table=None, ready=True, go="Next: give teachers and check"):
+def faculty_list(surface_id, head, lines, table=None, ready=True, go="Next: give teachers and check", doubts=None):
     """Step 6a: the faculty who teach the chosen subjects (what they teach, their weekly hours, hours given so far) and how to
     change them. Next (`step6_check`) gives the classes their teachers and checks the rules."""
     s = surface_id
@@ -1126,6 +1180,9 @@ def faculty_list(surface_id, head, lines, table=None, ready=True, go="Next: give
     for i, line in enumerate(lines):
         comps.append({"id": f"{s}-n{i}", "component": "Text", "text": line})
         body.append(f"{s}-n{i}")
+    extra, ids, model = decision_block(s, doubts)
+    comps += extra
+    body += ids
     if table:
         comps.append({"id": f"{s}-t", "component": "DataTable", "searchable": len(table["rows"]) > LONG, **table})
         body.append(f"{s}-t")
@@ -1137,7 +1194,7 @@ def faculty_list(surface_id, head, lines, table=None, ready=True, go="Next: give
         names.append(f"{s}-go")
     comps.append({"id": f"{s}-buttons", "component": "Row", "children": names})
     body.insert(0, f"{s}-buttons")
-    return _panel(s, "Step 6 · Teachers", head, body, comps, current=6)
+    return _panel(s, "Step 6 · Teachers", head, body, comps, model, current=6)
 
 
 FACULTY_PAGE = 20  # teachers in one tab of the faculty form

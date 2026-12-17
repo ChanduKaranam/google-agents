@@ -49,12 +49,8 @@ def others(state, published=False):
 
 
 def checked_line(state):
-    """["🔗 Checked against ..."]: which other saved timetables the teachers and rooms were kept free of."""
-    found = others(state)
-    if found is None:
-        return [] if reachable(state) else [NOT_CHECKED]
-    n = len(found["weeks"])
-    return [f"🔗 Teachers and rooms are kept free of the other saved timetables ({n} section{'s' if n != 1 else ''} of other branches and years)."]
+    """[the warning] when the other saved timetables could not be read, so teachers and rooms were not kept free of them; else nothing."""
+    return [] if others(state) is not None or reachable(state) else [NOT_CHECKED]
 
 
 # --- teachers given by name ----------------------------------------------------------------------------------------------
@@ -91,7 +87,8 @@ def _filled(row, person):
 
 def link(state):
     """Find the list's teachers among the saved ones by name: they get their saved ID, and what the list leaves out (department,
-    subjects, hours). Returns the questions to ask, one line each."""
+    subjects, hours). Returns the questions to ask, one for each: {"name", "ids", "headline", "options"} (a choice of the saved
+    teachers it may mean, and a new teacher)."""
     book = saved(state)
     faculty = data_of(state).get("faculty") or []
     if not book or not faculty:
@@ -109,8 +106,9 @@ def link(state):
             {**_filled(f, known[str(f["faculty_id"])]), "linked": True} if first_time(f) else f for f in rows]}, "saved teachers")
         save_all(state)
     who = lambda ids: " or ".join(f"{known[f]['name']} ({f}, {_places(known[f])})" for f in ids)  # noqa: E731
-    return [f"❓ Is {row.get('name')} the saved teacher {who(ids)}? "
-            f"Tell me, e.g. \"{row.get('name')} is {ids[0]}\" or \"{row.get('name')} is a new teacher\"." for row, ids in unsure]
+    return [{"name": row.get("name"), "ids": ids, "headline": f"Is {row.get('name')} the saved teacher {who(ids)}?",
+             "options": [{"label": f"Yes: {known[i]['name']} ({i})", "value": f"same:{i}"} for i in ids] + [{"label": "No: a new teacher", "value": "new"}]}
+            for row, ids in unsure]
 
 
 def pending(state):

@@ -184,12 +184,14 @@ def step4_result(state, said=""):
     subjects, taken, groups = subject_groups(sections, subjects)
     lines += groups
     lines += _change_lines(state, data, sections, timetable, changed, dropped)
-    table = {"columns": [{"header": "Branch", "field": "branch"}, {"header": "Code", "field": "code"},
-                         {"header": "Subject", "field": "name"}, {"header": "Type", "field": "type"},
-                         {"header": "Periods", "field": "periods"}] + ([{"header": "Taken by", "field": "taken"}] if taken else []),
-             "rows": [{"branch": str(r.get("programme") or ""), "code": str(r.get("subject_code") or ""),
-                       "name": str(r.get("name") or r.get("short_name") or ""), "type": "Lab" if subject_placer.is_lab(r) else "Theory",
-                       "periods": subject_placer.sessions_text(r), **({"taken": taken[id(r)]} if taken else {})} for r in subjects]}
+    columns = [{"header": "Code", "field": "code"}, {"header": "Subject", "field": "name"}, {"header": "Type", "field": "type"},
+               {"header": "Periods", "field": "periods"}] + ([{"header": "Taken by", "field": "taken"}] if taken else [])
+    branches = list(dict.fromkeys(str(r.get("programme") or "") for r in subjects))  # a tab for each branch, in the order given
+    table = {"tabs": [{"label": branch, "columns": columns, "rows": [
+        {"code": str(r.get("subject_code") or ""), "name": str(r.get("name") or r.get("short_name") or ""),
+         "type": "Lab" if subject_placer.is_lab(r) else "Theory", "periods": subject_placer.sessions_text(r),
+         **({"taken": taken[id(r)]} if taken else {})} for r in subjects if str(r.get("programme") or "") == branch]}
+        for branch in branches]}
     weeks = section_weeks(state)
     head = f"Year {scope['year']} · Semester {scope['semester']} · {len(subjects)} subjects in {len(sections)} sections"
     text = (said + " " if said else "") + f"**Step 4:** {status}"

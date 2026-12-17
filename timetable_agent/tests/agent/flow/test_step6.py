@@ -108,8 +108,8 @@ def test_a_blocker_becomes_a_question_and_its_answer_gives_the_teacher(screen_on
     answer = turn(context, "step6_check", {})
     messages = a2ui_messages(answer)
     ids_ok(messages)
-    assert any(t.startswith("1. Nobody in the faculty file teaches Maths (theory)") for t in texts(answer))
-    assert "⚠️ Maths has no teacher in 1CSE01 (3 periods a week in all): no teacher in the faculty data teaches Maths (theory)." in texts(answer)
+    assert "1. Maths (theory) in 1CSE01: nobody in the faculty file teaches it." in texts(answer)
+    assert not any(t.startswith("⚠️ Maths has no teacher") for t in texts(answer))  # one short line for each problem, not a second long one
     for c in comps_of(messages):
         for path in paths(c.get("value")) + paths(c.get("action")):
             resolve(model_of(messages), path)
@@ -120,6 +120,86 @@ def test_a_blocker_becomes_a_question_and_its_answer_gives_the_teacher(screen_on
     assert "T003 teaches Maths (6 theory h a week)" in fixed.parts[0].text
     assert cells(weeks(fixed)["1CSE01"]).count("Maths · Teacher Three") == 3
     assert not any(c["component"] == "MaterialInput" for c in comps_of(a2ui_messages(fixed)))
+
+
+def fixes(answer):
+    """The dropdown of each problem in the panel: [(its text, [option values], the value shown first)]."""
+    messages = a2ui_messages(answer)
+    comps = {c["id"]: c for c in comps_of(messages)}
+    out = []
+    for c in comps.values():
+        if c["component"] == "MaterialSelect" and c["id"].endswith(tuple(f"-a{i}" for i in range(1, 9))):
+            question = comps[c["id"].replace("-a", "-q")]["text"]
+            out.append((question, [o["value"] for o in c["options"]], resolve(model_of(messages), c["value"]["path"]), [o["label"] for o in c["options"]]))
+    return out
+
+
+def with_free_teachers(monkeypatch=None, hours="20"):
+    """Nobody teaches Maths; T1 has 12 free theory hours, T3 and T5 have none, T4 has `hours` (all teach Physics or nothing)."""
+    context = placed(count="1")
+    turn(context, "step6_start", {})
+    context.user_content = types.Content(role="user", parts=[types.Part(text=FACULTY.replace("Maths", "Physics") +
+                                         f"\nT3, Teacher Three, CSE, Professor, , , 0, 0\nT4, Lalitha K, CSE, Professor, Physics, , {hours}, 0\nT5, Sam Five, CSE, Professor, Physics, , 0, 0")])
+    agent_tools.add_table("faculty", context)
+    return context, turn(context, "step6_check", {})
+
+
+def test_each_problem_has_a_dropdown_with_the_best_free_teacher_picked_first(screen_on):
+    context, answer = with_free_teachers()
+    (question, values, shown, labels), = fixes(answer)
+    assert question == "1. Maths (theory) in 1CSE01: nobody in the faculty file teaches it."
+    assert values == ["use:T004", "use:T001", "skip"] and shown == "use:T004"  # most free hours first (20, then 12); T3 and T5 have none
+    assert labels[0] == "Use Lalitha K (T004), 20 h free" and labels[1] == "Use Teacher One (T001), 12 h free" and labels[-1] == "Leave it for now"
+    assert not any(c["component"] == "MaterialInput" for c in comps_of(a2ui_messages(answer)))
+    assert not any("has no teacher in" in t or "could not be moved" in t for t in texts(answer))  # the problem is said once, in the table
+    assert "Apply fixes" in texts(answer) and "step6_answer" in [c["action"]["event"]["name"] for c in comps_of(a2ui_messages(answer)) if c["component"] == "Button"]
+
+
+def test_applying_the_picked_fix_gives_the_teacher_the_hours_needed(screen_on):
+    context, answer = with_free_teachers()
+    fixed = turn(context, "step6_answer", {"count": "1", "a1": "use:T004"})
+    assert "T004 teaches Maths (20 theory h a week)" in fixed.parts[0].text  # her 20 hours already cover the 3 needed
+    assert cells(weeks(fixed)["1CSE01"]).count("Maths · Lalitha K") == 3 and not fixes(fixed)
+
+
+def test_leaving_a_problem_changes_nothing_and_it_stays(screen_on):
+    context, answer = with_free_teachers()
+    left = turn(context, "step6_answer", {"count": "1", "a1": "skip"})
+    assert "Nothing changed" in left.parts[0].text and len(fixes(left)) == 1
+    assert not any("Maths" in (f.get("theory_subjects") or []) for f in agent_state.data_of(context.state)["faculty"] if f["faculty_id"] != "T001")
+
+
+def test_a_pick_for_a_teacher_that_is_not_there_is_refused(screen_on):
+    context, _ = with_free_teachers()
+    wrong = turn(context, "step6_answer", {"count": "1", "a1": "use:T777"})
+    assert "T777 is not in the faculty list" in wrong.parts[0].text and len(fixes(wrong)) == 1
+
+
+def test_when_the_teachers_have_no_hours_left_one_pick_gives_them_the_hours_needed(screen_on):
+    context = placed(count="1")  # Maths needs 3 periods; its two teachers have 2 hours each
+    turn(context, "step6_start", {})
+    context.user_content = types.Content(role="user", parts=[types.Part(text=FACULTY.replace("12, 0\nT2", "2, 0\nT2") +
+                                         "\nT3, Teacher Three, CSE, Professor, Maths, , 1, 0")])
+    agent_tools.add_table("faculty", context)
+    answer = turn(context, "step6_check", {})
+    (question, values, shown, labels), = fixes(answer)
+    assert "have used their weekly theory hours" in question and values == ["raise", "skip"] and shown == "raise"  # nobody else is free
+    assert labels[0] == "Give each of its 2 teachers the hours needed (about 3 h each a week)"
+    fixed = turn(context, "step6_answer", {"count": "1", "a1": "raise"})
+    people = {f["faculty_id"]: f for f in agent_state.data_of(context.state)["faculty"]}
+    assert people["T001"]["theory_hours"] == 3 and people["T003"]["theory_hours"] == 3 and not fixes(fixed)  # each can now take a section
+
+
+def test_with_more_sections_than_teachers_each_teacher_gets_hours_for_every_section_they_may_take(screen_on):
+    context = placed(count="3")  # Maths is 3 periods in each of 3 sections; its one teacher has 2 hours
+    turn(context, "step6_start", {})
+    context.user_content = types.Content(role="user", parts=[types.Part(text=FACULTY.replace("12, 0\nT2", "2, 0\nT2"))])
+    agent_tools.add_table("faculty", context)
+    answer = turn(context, "step6_check", {})
+    (question, values, shown, labels), = fixes(answer)
+    assert "its teacher has used" in question and labels[0] == "Give its teacher the hours needed (about 9 h a week)"
+    fixed = turn(context, "step6_answer", {"count": "1", "a1": "raise"})
+    assert {f["faculty_id"]: f["theory_hours"] for f in agent_state.data_of(context.state)["faculty"]}["T001"] == 9 and not fixes(fixed)
 
 
 def test_a_teacher_said_in_the_chat_is_saved_and_the_panel_updates(screen_on):

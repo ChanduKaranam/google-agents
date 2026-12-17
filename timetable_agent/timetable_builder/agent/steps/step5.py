@@ -23,6 +23,8 @@ def step5_reply(state, name, context):
         return rooms_check(state, form=True)
     if name == "step5_keep":
         return _rooms_kept(state, "")
+    if name == "step5_fix":
+        return step5_fix(state, context)
     typed = screens.typed_rooms(context)
     filled = [r for r in typed if r[2] or r[3]]
     if name == "step5_add":  # more empty rows, keeping everything typed
@@ -400,6 +402,81 @@ def lab_room_lines(problems):
     return lines
 
 
+def lab_room_fixes(problems):
+    """One entry for each lab that is short of rooms: {"subject", "none" (no room named for it), "sections", "classes", "short" (the most
+    rooms missing at once), "when" (that time), "moves" [[section, its class's day, a free day, a free period]]}. A move is only
+    listed where a free time of the section has a room for every batch (the problem's free_times)."""
+    fixes = {}
+    for p in problems:
+        f = fixes.setdefault(p["subject"], {"subject": p["subject"], "none": True, "sections": [], "classes": 0, "short": 0, "when": "", "moves": []})
+        if p["section"] not in f["sections"]:
+            f["sections"].append(p["section"])
+        f["classes"] += 1
+        if p["code"] == "lab_without_rooms":
+            continue
+        f["none"] = False
+        short = p["need"] - p["got"]
+        if short > f["short"]:
+            f["short"], f["when"] = short, f"{p['day']} P{p['periods'][0]}" + (f"–P{p['periods'][-1]}" if len(p["periods"]) > 1 else "")
+        if p.get("free_times"):
+            day, period = str(p["free_times"][0]).split()[:2]
+            f["moves"].append([p["section"], p["day"], day, period.split("–")[0]])
+    return list(fixes.values())
+
+
+def lab_fix_question(f):
+    """The short line shown for one lab that is short of rooms."""
+    n = len(f["sections"])
+    if f["none"]:
+        return f"{f['subject']}: no room is named for it ({sections_text(f['sections'])})."
+    return (f"{f['subject']}: up to {f['short']} more room{'s' if f['short'] != 1 else ''} needed at the busiest time ({f['when']}), "
+            f"{f['classes']} class{'es' if f['classes'] != 1 else ''} in {n} section{'s' if n != 1 else ''}.")
+
+
+def lab_fix_options(f):
+    """The fixes to pick from for one lab, the best first: move its classes to a time with a free room, add rooms, or leave it."""
+    options = []
+    if f["moves"]:
+        m = len(f["moves"])
+        options.append({"label": f"Move {m} of its {f['classes']} class{'es' if f['classes'] != 1 else ''} to a time when a room is free", "value": "move"})
+    options.append({"label": "Add rooms for it (opens Change rooms)", "value": "rooms"})
+    return options + [{"label": "Leave it for now", "value": "skip"}]
+
+
+def step5_fix(state, context):
+    """Apply the fixes picked under the labs short of rooms: `move` puts the classes at a time with a free room (as put_class does,
+    kept in class_changes), `rooms` opens the rooms form for the labs named, `skip` leaves a lab as it is."""
+    from timetable_builder.engine.scheduling.class_mover import put_class as mover
+    from timetable_builder.agent.steps.common import flow_scope
+    fixes = state.get("step5_fixes") or []
+    picks = [str(context.get(f"a{i}") or "") for i in range(1, len(fixes) + 1)]
+    rows = {r["section"]: r for r in chosen_sections(state)}
+    data, scope = data_of(state), flow_scope(state)
+    moved, failed, rooms = 0, [], []
+    for f, pick in zip(fixes, picks):
+        if pick == "rooms":
+            rooms.append(f["subject"])
+        elif pick == "move":
+            for section, from_day, day, period in f["moves"]:
+                done = mover(data, rows[section], state["flow_timetable"], f["subject"], day, period, "move", from_day, scope) if section in rows else {"ok": False}
+                if not done["ok"]:
+                    failed.append(f"{f['subject']} in {section}")
+                    continue
+                state["flow_timetable"] = done["timetable"]
+                state["class_changes"] = (state.get("class_changes") or []) + [
+                    {"section": section, "subject": done["moved"][0][0], "day": done["moved"][0][2].split()[0], "period": period.upper(),
+                     "mode": "move", "from_day": from_day}]
+                moved += 1
+    state["step"] = 5
+    said = (f"✅ Moved {moved} class{'es' if moved != 1 else ''} to a time when a room is free." if moved else
+            "Nothing changed: those labs are left as they are." if not rooms else "")
+    if failed:
+        said += f" ⚠️ Could not move: {', '.join(failed[:4])}{' …' if len(failed) > 4 else ''}."
+    if rooms:
+        return rooms_check(state, (said + " " if said else "") + f"Add rooms for {', '.join(rooms)}: give the rooms and seats beside the chat, then press **Save and next**.", form=True)
+    return step5_result(state, said.strip())
+
+
 def _is_lab_room(room, sheet_rooms):
     from timetable_builder.engine.data.data_format import used_for
     return "lab" in str(room.get("type") or "").lower() or bool(used_for(room)) or str(room.get("room")) in sheet_rooms
@@ -455,8 +532,7 @@ def lab_room_table(data, scope):
              "count": str(len(g["rooms"])), "rooms": _rooms_text(g["rooms"]) or "⚠️ no room named for this lab",
              "seats": _seats_text(g["seats"]) if g["rooms"] else ""}
             for (dept, name), g in sorted(groups.items(), key=lambda kv: (kv[0][1] == "Classroom", kv[0][0], kv[0][1]))]
-    return {"title": "Rooms: each department's labs with their rooms, and the classrooms",
-            "columns": [{"header": "Department", "field": "department"}, {"header": "Lab", "field": "lab"},
+    return {"columns": [{"header": "Department", "field": "department"}, {"header": "Lab", "field": "lab"},
                         {"header": "Count", "field": "count"}, {"header": "Rooms", "field": "rooms"}, {"header": "Seats", "field": "seats"}],
             "rows": rows}
 
@@ -490,9 +566,15 @@ def step5_result(state, said=""):
     table["title"] = "Each section's own classroom"
     tables = [lab_room_table(data, scope), table]
     placed, lab_problems = placed_rooms(state)
-    short = lab_room_lines(lab_problems)
-    lines += short if short else (["✅ Every lab batch has its own lab room."] if any(
-        c.get("type") == "lab" for m in placed.values() for c in m["classes"]) else [])
+    fixes = lab_room_fixes(lab_problems)
+    state["step5_fixes"] = fixes
+    ask = None
+    if fixes:
+        lines.append(f"⚠️ {len(fixes)} lab{'s are' if len(fixes) != 1 else ' is'} short of rooms: a fix is picked for each beside the chat.")
+        ask = {"intro": "❓ Labs short of rooms: each has a fix picked for you. Change any of them, then press Apply fixes.", "action": "step5_fix",
+               "button": "Apply fixes", "label": "Fix", "items": [(lab_fix_question(f), lab_fix_options(f)[0]["value"], lab_fix_options(f)) for f in fixes]}
+    elif any(c.get("type") == "lab" for m in placed.values() for c in m["classes"]):
+        lines.append("✅ Every lab batch has its own lab room.")
     from timetable_builder.agent.steps.step7 import room_clash_lines
     lines += room_clash_lines(state, placed) + checked_line(state)
     weeks = section_weeks(state, placed)
@@ -500,4 +582,4 @@ def step5_result(state, said=""):
     text = (said + " " if said else "") + f"**Step 5:** {lines[1]}"
     return reply(text.strip(), show(state, lambda sid: screens.timetable_panel(
         sid, weeks, "Step 5 · Rooms", head, [("Change rooms", "step5_change", False), ("Next: teachers", "step6_start", True)],
-        current=5, homes=homes, lines=lines, table=tables)))
+        current=5, homes=homes, lines=lines, table=tables, doubts=ask)))

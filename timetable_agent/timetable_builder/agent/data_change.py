@@ -123,6 +123,23 @@ def _show(value):
     return "(blank)" if value is None or value == "" else str(value)
 
 
+def _for_rooms(shown, rooms, labs):
+    """Adds "for" to each shown row: for a room, the labs (with their branch) that use it ("CSE · C lab"), or Classroom, or
+    "No lab uses it"; blank for any other sheet."""
+    kind = {str(r.get("room")): str(r.get("type") or "").casefold() for r in rooms}
+    used = {}
+    for lab in labs:
+        for room in lab.get("rooms") or []:
+            name = f"{lab.get('programme') or 'all'} · {lab.get('lab_name')}"
+            if name not in used.setdefault(str(room), []):
+                used[str(room)].append(name)
+    for r in shown:
+        r["for"] = ""
+        if r["sheet"] == "rooms":
+            room = r["row"]
+            r["for"] = ", ".join(used.get(room, [])) or ("Classroom" if kind.get(room) != "lab" else "No lab uses it")
+
+
 def read_changes(data, reply, columns=None):
     """(rows to show [{sheet, row, column, now, new}], new sheets {kind: rows}, [problem]) from the AI's JSON reply. `columns`: the
     sheets that may change and their columns (SHEETS)."""
@@ -177,6 +194,8 @@ def read_changes(data, reply, columns=None):
     if renamed and sheets.get("sections"):  # each section keeps to its own subjects (first-year cycles) under the new names
         sheets["sections"] = carry_skips(sheets["sections"], sheets["subjects"], renamed)
         touched.add("sections")
+    _for_rooms(shown, sheets.get("rooms") or data.get("rooms") or [], sheets.get("labs") if "labs" in sheets else data.get("labs") or [])
+    _for_rooms(shown, sheets.get("rooms") or data.get("rooms") or [], sheets["labs"] if "labs" in sheets else data.get("labs") or [])
     return shown, {kind: sheets[kind] for kind in touched}, problems
 
 

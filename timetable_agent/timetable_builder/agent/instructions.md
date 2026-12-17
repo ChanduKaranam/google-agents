@@ -64,6 +64,8 @@ read by the program, not by you.
   when no lab room, teacher or time is free after lunch. The panel does not count them; do not say how many are after lunch.
   More lab rooms or seats help.
 - Timetables as Excel: make_reports (class, master or faculty), only when they ask for a file.
+  When they ask to export or download a semester or the timetable they are looking at, tell them to press **Export to Excel**: on the list
+  of saved timetables it exports a whole semester (a tab for each branch, Published or Draft), and on an open timetable only that one. Do not call make_reports for this.
 
 ## Changes and questions in words
 - Any change to the data said in words, in any step (seats, rooms, which rooms a lab uses, a subject's periods a week, a
