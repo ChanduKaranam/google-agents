@@ -1,24 +1,26 @@
 {
   "protocolVersion": "0.3.0",
   "name": "certification_agent",
-  "description": "Google Skills certifications: track progress, see who is behind, get lab help, and take practice or graded quizzes.",
+  "description": "Helps students enroll in Google Skills certifications and keep track of them.",
   "url": "https://REPLACE-AT-RUNTIME/",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "defaultInputModes": [
     "text/plain"
   ],
   "defaultOutputModes": [
-    "text/plain"
+    "text/plain",
+    "application/json"
   ],
   "capabilities": {
     "streaming": true,
     "extensions": [
       {
-        "uri": "https://a2ui.org/a2a-extension/a2ui/v0.8",
+        "uri": "https://a2ui.org/a2a-extension/a2ui/v0.9",
         "required": false,
+        "description": "Opens the certification list beside the chat (A2UI).",
         "params": {
           "supportedCatalogIds": [
-            "https://a2ui.org/specification/v0_8/standard_catalog_definition.json"
+            "https://www.gstatic.com/vertexaisearch/a2ui/v0_9/gemini_enterprise_composite_catalog.json"
           ]
         }
       }
@@ -26,25 +28,11 @@
   },
   "skills": [
     {
-      "id": "progress",
-      "name": "Certification progress",
-      "description": "Students see their own course-by-course progress; faculty see cohort counts and who is behind.",
-      "tags": ["certification", "progress", "google skills"],
-      "examples": ["How am I doing?", "Who is behind on Gen AI Leader?", "Give me the cohort overview"]
-    },
-    {
-      "id": "quiz",
-      "name": "Quizzes",
-      "description": "Practice quizzes any time; supervised graded quizzes when faculty opens them; question bank for faculty.",
-      "tags": ["quiz", "exam", "practice"],
-      "examples": ["Quiz me on Gen AI: Beyond the Chatbot", "Write 5 questions for course 1268"]
-    },
-    {
-      "id": "lab_help",
-      "name": "Lab help",
-      "description": "Explains lab steps and errors you paste in.",
-      "tags": ["lab", "help"],
-      "examples": ["This lab step fails with a permission error, why?"]
+      "id": "enroll",
+      "name": "Enroll in a certification",
+      "description": "Shows the Google Skills certifications and lets the student enroll or unenroll, with two confirmations.",
+      "tags": ["certification", "enroll", "google skills"],
+      "examples": ["I want to enroll in a certification", "What am I enrolled in?"]
     }
   ]
 }
